@@ -1,0 +1,18 @@
+# Trainlog
+
+A phone workout log that works offline and remembers what you did.
+
+- **Today**: the hybrid week plan (Lower A, Upper A + Zone 2, Lower B + swim, Upper B + intervals, swim/bike + Friday pump, walk, long session), what's done, a streak and a "never miss twice" nudge.
+- **Lift**: pick a session, log weight and reps. Each exercise shows last time and the next target (double progression: same weight +1 rep until you hit the top of the range on every set, then add 5 lb / 2.5 kg, or 10 lb / 5 kg on big lower lifts; drop ~10% after two stalled sessions). Rest timer starts when you tick a set. PRs get a star. If you add, remove or reorder exercises, the session remembers it next time.
+- **Cardio**: swim, bike, run, padel, walk, hike, row, sail with minutes, km and heart rate, against a weekly goal (default 270 min).
+- **Body**: daily weigh-in and waist, 7-day average, weekly rate and pace to a goal (default 187 lb by 2027-05-08).
+- **Progress**: estimated 1RM chart per lift and a PR list.
+- **More**: history, settings, backup to JSON/CSV and import (also reads the old Training log CSV).
+- lb/kg toggle everywhere. Weights are stored in lb.
+
+## Install on iPhone
+Open the site in Safari, tap Share, then **Add to Home Screen**. It opens full screen and works with no signal. Data stays on the phone (IndexedDB), so use **More → Download backup** now and then.
+
+## Develop
+No build step. `npm start` serves it at http://localhost:8080, `npm test` runs the logic tests (Node 18+).
+When you change files, bump `VERSION` in `sw.js` so phones fetch the update.

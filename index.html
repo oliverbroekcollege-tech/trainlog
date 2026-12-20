@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Trainlog</title>
+<meta name="description" content="Offline workout log: lifts with progressive overload targets, cardio minutes, daily weigh-ins.">
+<meta name="theme-color" content="#0e0e0e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Trainlog">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <div class="row between">
+      <h1>Trainlog</h1>
+      <div class="seg" id="unitSeg" aria-label="Units"><button data-u="lb">lb</button><button data-u="kg">kg</button></div>
+    </div>
+    <p class="sub" id="todayLine"></p>
+  </div>
+</header>
+
+<main class="wrap" id="main">
+  <!-- TODAY -->
+  <section id="v-today" data-view>
+    <div class="stats">
+      <div class="stat"><b id="sAvg">–</b><span>7-day avg</span></div>
+      <div class="stat"><b id="sCardio">0</b><span>cardio min / wk</span></div>
+      <div class="stat"><b id="sLifts">0</b><span>lifts this week</span></div>
+    </div>
+    <div class="card" id="streakCard"></div>
+    <h2>Today's plan</h2>
+    <div id="todayPlan"></div>
+    <h2>This week</h2>
+    <div id="weekGrid" class="week"></div>
+  </section>
+
+  <!-- LIFT -->
+  <section id="v-lift" data-view hidden>
+    <div class="row between">
+      <select id="tpl" aria-label="Session"></select>
+      <button class="btn ghost sm" id="finishBtn">Finish</button>
+    </div>
+    <p class="hint" id="liftMeta"></p>
+    <div id="exList"></div>
+    <div class="row" style="margin-top:14px">
+      <input id="newEx" list="exNames" placeholder="Add an exercise" style="flex:1">
+      <datalist id="exNames"></datalist>
+      <button class="btn ghost" id="addEx">Add</button>
+    </div>
+    <label for="liftNotes">Notes</label>
+    <textarea id="liftNotes" placeholder="Sleep, energy, anything to remember"></textarea>
+  </section>
+
+  <!-- CARDIO -->
+  <section id="v-cardio" data-view hidden>
+    <h2>Log cardio</h2>
+    <div class="chips" id="cType"></div>
+    <div class="chips" id="cKind" style="margin-top:10px"></div>
+    <div class="grid3">
+      <div><label for="cMin">Minutes</label><input type="number" id="cMin" inputmode="numeric" min="0"></div>
+      <div><label for="cDist">Distance (<span id="cDistU">km</span>)</label><input type="number" id="cDist" inputmode="decimal" min="0" step="0.01"></div>
+      <div><label for="cHr">Avg HR</label><input type="number" id="cHr" inputmode="numeric" min="0"></div>
+    </div>
+    <label for="cDate">Date</label><input type="date" id="cDate">
+    <label for="cNotes">Notes</label>
+    <textarea id="cNotes" placeholder="Pace, route, how it felt"></textarea>
+    <button class="btn red wide" id="saveCardio" style="margin-top:12px">Save cardio</button>
+    <h2>This week</h2>
+    <div class="bars" id="cWeek"></div>
+    <h2>Last 8 weeks</h2>
+    <div class="bars" id="cWeeks"></div>
+  </section>
+
+  <!-- BODY -->
+  <section id="v-body" data-view hidden>
+    <h2>Weigh in</h2>
+    <p class="hint">Morning, after the bathroom, before food. Watch the 7-day average, not the daily number.</p>
+    <div class="grid2">
+      <div><label for="bW">Weight (<span class="uLbl">lb</span>)</label><input type="number" id="bW" inputmode="decimal" step="0.1"></div>
+      <div><label for="bWaist">Waist at navel (in)</label><input type="number" id="bWaist" inputmode="decimal" step="0.1"></div>
+    </div>
+    <label for="bDate">Date</label><input type="date" id="bDate">
+    <button class="btn red wide" id="saveBody" style="margin-top:12px">Save weigh-in</button>
+    <div class="card" id="goalCard"></div>
+    <h2>Trend</h2>
+    <div id="bChart" class="chart"></div>
+    <div class="bars" id="bList"></div>
+  </section>
+
+  <!-- PROGRESS -->
+  <section id="v-progress" data-view hidden>
+    <h2>Lift progress</h2>
+    <select id="pEx" aria-label="Exercise" style="width:100%"></select>
+    <div id="pChart" class="chart"></div>
+    <div id="pStats"></div>
+    <h2>Personal records</h2>
+    <div id="prList"></div>
+  </section>
+
+  <!-- HISTORY / SETTINGS -->
+  <section id="v-history" data-view hidden>
+    <h2>History</h2>
+    <div id="hList"></div>
+    <h2>Settings</h2>
+    <div class="grid2">
+      <div><label for="setRest">Rest timer (sec)</label><input type="number" id="setRest" inputmode="numeric" min="0" step="15"></div>
+      <div><label for="setGoalW">Goal weight (<span class="uLbl">lb</span>)</label><input type="number" id="setGoalW" inputmode="decimal" step="0.5"></div>
+      <div><label for="setGoalDate">Goal date</label><input type="date" id="setGoalDate"></div>
+      <div><label for="setCardio">Cardio goal (min / wk)</label><input type="number" id="setCardio" inputmode="numeric" step="10"></div>
+    </div>
+    <h2>Backup</h2>
+    <p class="hint" id="backupNote"></p>
+    <div class="row wrapgap">
+      <button class="btn ghost" id="exportJson">Download backup</button>
+      <button class="btn ghost" id="exportCsv">Download CSV</button>
+      <label class="btn ghost filebtn">Import file<input type="file" id="importFile" accept=".json,.csv,text/csv,application/json" hidden></label>
+    </div>
+    <p class="hint">Import takes a Trainlog backup (.json) or a CSV from the old Training log's "Copy CSV" (paste it into a .csv file first).</p>
+    <p class="hint" id="storageNote"></p>
+  </section>
+</main>
+
+<div class="timer" id="timer" hidden>
+  <button class="tbtn" id="tMinus" aria-label="Less rest">−15</button>
+  <b id="tTime">0:00</b>
+  <button class="tbtn" id="tPlus" aria-label="More rest">+15</button>
+  <button class="tbtn" id="tStop" aria-label="Stop timer">✕</button>
+</div>
+
+<nav class="tabs" role="tablist">
+  <button role="tab" data-v="today">Today</button>
+  <button role="tab" data-v="lift">Lift</button>
+  <button role="tab" data-v="cardio">Cardio</button>
+  <button role="tab" data-v="body">Body</button>
+  <button role="tab" data-v="progress">Progress</button>
+  <button role="tab" data-v="history">More</button>
+</nav>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="js/core.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
