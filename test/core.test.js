@@ -51,3 +51,10 @@ test('no missed days before the first log', () => {
   assert.equal(C.missedRun(s, new Date(2026, 11, 20)), 0);
   assert.equal(C.missedRun([], new Date(2026, 11, 20)), 0);
 });
+test('stretch sessions count for the day and round-trip through CSV', () => {
+  const s = [{ kind: 'stretch', date: '2026-12-20', ts: 1, routine: 'Daily mobility', min: 10, items: [{ name: 'Couch stretch' }, { name: "Child's Pose" }] }];
+  const st = C.dayStatus(s, new Date(2026, 11, 20));
+  assert.ok(st.items.find(i => i.kind === 'stretch').done); assert.ok(st.trained);
+  const back = C.fromCsv(C.toCsv(s, [])); assert.equal(back.sessions[0].kind, 'stretch'); assert.equal(back.sessions[0].items.length, 2);
+  assert.equal(C.stretchSeconds(C.STRETCH_ROUTINES['Post-run']), 300);
+});

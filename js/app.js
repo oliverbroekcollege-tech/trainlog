@@ -31,7 +31,7 @@
 
   /* ---------- state ---------- */
   let sessions = [], body = [];
-  const DEFAULTS = { unit: 'lb', rest: 120, goalW: 187, goalDate: '2027-05-08', cardioGoal: 270, tplOverrides: {}, lastBackup: null };
+  const DEFAULTS = { unit: 'lb', rest: 120, goalW: 187, goalDate: '2027-05-08', cardioGoal: 270, tplOverrides: {}, stretchRoutines: {}, lastBackup: null };
   let S = { ...DEFAULTS, ...ls.get('settings', {}) };
   const saveSettings = () => ls.set('settings', S);
   let view = ls.get('view', 'today');
@@ -56,14 +56,150 @@
     const n = name.toLowerCase();
     for (const k of tplNames()) { const e = tplList(k).find(x => x.name.toLowerCase() === n) || C.TEMPLATES[k].find(x => x.name.toLowerCase() === n); if (e) return e; }
     for (const s of sessions) { const e = (s.exercises || []).find(x => x.name.toLowerCase() === n && x.lo); if (e) return { name: e.name, sets: e.sets.length, lo: e.lo, hi: e.hi, bw: e.bw, big: e.big }; }
+    const L = LIB && LIB.find(x => x.n.toLowerCase() === n);
+    if (L) return fromLib(L);
     return null;
   }
-  const allExerciseNames = () => {
+  const loggedExerciseNames = () => {
     const set = new Set();
     tplNames().forEach(k => tplList(k).forEach(e => set.add(e.name)));
     sessions.forEach(s => (s.exercises || []).forEach(e => set.add(e.name)));
     return [...set].sort();
   };
+  const allExerciseNames = () => {
+    const set = new Set(loggedExerciseNames());
+    if (LIB) LIB.forEach(x => x.c !== 'stretching' && set.add(x.n));
+    return [...set].sort((a, b) => a.localeCompare(b));
+  };
+
+  /* ---------- exercise library (free-exercise-db, public domain) ---------- */
+  let LIB = null, libLoading = null, libFor = 'lift';
+  const IMG = 'https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/';
+  function loadLib() {
+    if (LIB) return Promise.resolve(LIB);
+    return libLoading || (libLoading = fetch('data/exercises.json').then(r => r.json()).then(d => { LIB = d; return d; }).catch(e => { libLoading = null; throw e; }));
+  }
+  function fromLib(x) {
+    if (x.c === 'stretching') return { name: x.n, sec: 30, sides: false };
+    const bw = x.e === 'body only', big = x.k === 'compound' && /quadriceps|hamstrings|glutes/.test(x.m.join()) && x.e === 'barbell';
+    const r = x.c === 'plyometrics' ? [5, 8] : x.k === 'compound' ? [6, 10] : [10, 15];
+    return { name: x.n, sets: 3, lo: r[0], hi: r[1], ...(bw ? { bw: 1 } : {}), ...(big ? { big: 1 } : {}) };
+  }
+  const cap = t => t ? t[0].toUpperCase() + t.slice(1) : t;
+  function openLibrary(dest) {
+    libFor = dest; setView('library');
+    $('libFor').textContent = dest === 'stretch' ? 'Tap a stretch, then add it to ' + sDraft.routine + '.' : 'Tap an exercise to see how, then add it to today\'s ' + (draft.tpl || 'workout') + '.';
+    $('libList').innerHTML = '<p class="hint">Loading library…</p>';
+    loadLib().then(() => {
+      const opt = (id, label, vals, sel) => { $(id).innerHTML = `<option value="">${label}</option>` + vals.map(v => `<option value="${esc(v)}" ${v === sel ? 'selected' : ''}>${esc(cap(v))}</option>`).join(''); };
+      const uniq = f => [...new Set(LIB.flatMap(f))].filter(Boolean).sort();
+      opt('libMuscle', 'Any muscle', uniq(x => x.m), '');
+      opt('libEquip', 'Any equipment', uniq(x => [x.e]), '');
+      opt('libCat', 'Any type', uniq(x => [x.c]), dest === 'stretch' ? 'stretching' : '');
+      $('libQ').value = ''; renderLib();
+    }).catch(() => { $('libList').innerHTML = '<p class="warn">Could not load the library. Open the app once with a connection and it will work offline after that.</p>'; });
+  }
+  let libShown = 60;
+  function renderLib(more) {
+    if (!LIB) return;
+    libShown = more ? libShown + 60 : 60;
+    const q = $('libQ').value.trim().toLowerCase().split(/\s+/).filter(Boolean), m = $('libMuscle').value, e = $('libEquip').value, c = $('libCat').value;
+    const res = LIB.filter(x => (!m || x.m.includes(m) || x.s.includes(m)) && (!e || x.e === e) && (!c || x.c === c) && q.every(w => (x.n + ' ' + x.m.join(' ') + ' ' + x.e).toLowerCase().includes(w)))
+      .sort((a, b) => (m ? (b.m.includes(m) - a.m.includes(m)) : 0) || a.n.localeCompare(b.n));
+    $('libCount').textContent = res.length + ' match' + (res.length === 1 ? '' : 'es');
+    $('libList').innerHTML = res.slice(0, libShown).map((x, k) => `<details class="lib" data-k="${LIB.indexOf(x)}"><summary><b>${esc(x.n)}</b><span>${esc(x.m.map(cap).join(', '))}<br>${esc(cap(x.e))}</span></summary>
+      <div class="libd"></div></details>`).join('') + (res.length > libShown ? '<button class="btn ghost wide" id="libMore">Show more</button>' : '');
+  }
+  ['libQ', 'libMuscle', 'libEquip', 'libCat'].forEach(id => $(id).addEventListener(id === 'libQ' ? 'input' : 'change', () => renderLib()));
+  $('libList').addEventListener('toggle', e => {
+    const d = e.target; if (!d.open || d.dataset.filled) return; d.dataset.filled = 1;
+    const x = LIB[+d.dataset.k];
+    d.querySelector('.libd').innerHTML = (x.img ? `<img loading="lazy" alt="${esc(x.n)}" src="${IMG + esc(x.img)}" onerror="this.remove()">` : '') +
+      `<p>${[x.c, x.l, x.k, x.e].filter(Boolean).map(t => `<span class="tag">${esc(cap(t))}</span>`).join('')}</p>` +
+      (x.s.length ? `<p class="hint">Also works: ${esc(x.s.map(cap).join(', '))}</p>` : '') +
+      (x.i.length ? `<ol>${x.i.map(t => `<li>${esc(t)}</li>`).join('')}</ol>` : '') +
+      `<button class="btn red wide" data-add="${+d.dataset.k}">Add to ${libFor === 'stretch' ? esc(sDraft.routine) : 'workout'}</button>`;
+  }, true);
+  $('libList').addEventListener('click', e => {
+    if (e.target.id === 'libMore') { renderLib(true); return; }
+    const b = e.target.closest('[data-add]'); if (!b) return;
+    const x = LIB[+b.dataset.add];
+    if (libFor === 'stretch') { const it = x.c === 'stretching' ? fromLib(x) : { name: x.n, sec: 30, sides: false }; sDraft.items.push({ ...it, done: false }); saveSDraft(); }
+    else { const it = x.c === 'stretching' ? { name: x.n, sets: 2, lo: 30, hi: 60, bw: 1, time: 1 } : fromLib(x); draft.ex.push({ ...it, rows: rowsFor(it) }); saveDraft(); }
+    b.textContent = 'Added ✓'; b.disabled = true; toast(x.n + ' added');
+  });
+  $('libBack').addEventListener('click', () => setView(libFor === 'stretch' ? 'stretch' : 'lift'));
+  document.addEventListener('click', e => { const b = e.target.closest('[data-lib]'); if (b) openLibrary(b.dataset.lib); });
+
+  /* ---------- stretching ---------- */
+  const routineNames = () => [...new Set([...Object.keys(C.STRETCH_ROUTINES), ...Object.keys(S.stretchRoutines || {})])];
+  const routineList = n => ((S.stretchRoutines || {})[n] || C.STRETCH_ROUTINES[n] || []);
+  let sDraft = null, sActive = -1;
+  const newSDraft = n => ({ routine: n, date: C.ymd(today()), items: routineList(n).map(i => ({ ...i, done: false })) });
+  const saveSDraft = () => { ls.set('sdraft', sDraft); rememberRoutine(); };
+  const fmtSec = n => n >= 60 ? Math.floor(n / 60) + ':' + String(n % 60).padStart(2, '0') : n + 's';
+  function renderStretch() {
+    $('sRoutine').innerHTML = routineNames().map(n => `<option ${n === sDraft.routine ? 'selected' : ''}>${esc(n)}</option>`).join('');
+    const tot = C.stretchSeconds(sDraft.items), done = sDraft.items.filter(i => i.done).length;
+    $('sMeta').innerHTML = `About ${Math.round(tot / 60)} min · ${done}/${sDraft.items.length} done` + ((S.stretchRoutines || {})[sDraft.routine] && C.STRETCH_ROUTINES[sDraft.routine] ? ` · <button class="mini" id="sReset">Reset to default</button>` : '');
+    $('sList').innerHTML = sDraft.items.map((it, i) => `<div class="st ${i === sActive ? 'on' : ''}" data-i="${i}">
+      <button class="tick" data-a="done" aria-pressed="${it.done}" aria-label="Done">✓</button>
+      <div class="info"><b>${esc(it.name)}</b><span class="hint">${fmtSec(it.sec)}${it.sides ? ' each side' : ''}</span></div>
+      <div class="ctl"><button class="mini" data-a="minus" aria-label="Shorter">−</button><button class="mini" data-a="plus" aria-label="Longer">+</button><button class="mini" data-a="sides">${it.sides ? 'L/R' : '1×'}</button><button class="mini" data-a="del" aria-label="Remove">✕</button>
+      <button class="btn ghost sm" data-a="go">▶</button></div></div>`).join('') || '<p class="hint">Empty routine. Add stretches below.</p>';
+    if (LIB) $('stretchNames').innerHTML = LIB.filter(x => x.c === 'stretching').map(x => `<option value="${esc(x.n)}">`).join('');
+  }
+  function runStretch(i, side = 1) {
+    const it = sDraft.items[i]; if (!it) { sActive = -1; stopTimer(); renderStretch(); toast('Routine done. Tap Finish to save.'); return; }
+    sActive = i; renderStretch();
+    startTimer(it.sec, it.name + (it.sides ? (side === 1 ? ' · L' : ' · R') : ''), () => {
+      if (it.sides && side === 1) { runStretch(i, 2); return; }
+      it.done = true; saveSDraft();
+      const next = sDraft.items.findIndex((x, k) => k > i && !x.done);
+      if (next < 0) { sActive = -1; renderStretch(); setTimeout(stopTimer, 1500); toast('Routine done. Tap Finish to save.'); }
+      else runStretch(next);
+    });
+  }
+  $('sList').addEventListener('click', e => {
+    const b = e.target.closest('[data-a]'); if (!b) return;
+    const i = +b.closest('.st').dataset.i, it = sDraft.items[i], a = b.dataset.a;
+    if (a === 'done') it.done = !it.done;
+    if (a === 'minus') it.sec = Math.max(10, it.sec - 15);
+    if (a === 'plus') it.sec += 15;
+    if (a === 'sides') it.sides = !it.sides;
+    if (a === 'del') { sDraft.items.splice(i, 1); if (sActive === i) { sActive = -1; stopTimer(); } }
+    if (a === 'go') { runStretch(i); return; }
+    saveSDraft(); renderStretch();
+  });
+  $('sRoutine').addEventListener('change', e => { sDraft = newSDraft(e.target.value); sActive = -1; saveSDraft(); renderStretch(); });
+  $('sAdd').addEventListener('click', () => {
+    const n = $('sNew').value.trim(); if (!n) return;
+    const L = LIB && LIB.find(x => x.n.toLowerCase() === n.toLowerCase());
+    sDraft.items.push({ name: L ? L.n : n, sec: 30, sides: false, done: false }); $('sNew').value = ''; saveSDraft(); renderStretch();
+  });
+  $('sMakeRoutine').addEventListener('click', () => {
+    const n = $('sNewRoutine').value.trim(); if (!n) return;
+    if (routineNames().includes(n)) { toast('You already have a routine called ' + n); return; }
+    S.stretchRoutines = { ...(S.stretchRoutines || {}), [n]: [] }; saveSettings();
+    $('sNewRoutine').value = ''; sDraft = newSDraft(n); saveSDraft(); renderStretch(); toast(n + ' created. Add stretches to it.');
+  });
+  $('main').addEventListener('click', e => {
+    if (e.target.id === 'sReset') { delete S.stretchRoutines[sDraft.routine]; saveSettings(); sDraft = newSDraft(sDraft.routine); saveSDraft(); renderStretch(); }
+  });
+  // Save edits to the routine whenever the list changes shape.
+  function rememberRoutine() {
+    const cur = sDraft.items.map(({ name, sec, sides }) => ({ name, sec, sides }));
+    if (JSON.stringify(cur) !== JSON.stringify(routineList(sDraft.routine).map(({ name, sec, sides }) => ({ name, sec, sides })))) { S.stretchRoutines = { ...(S.stretchRoutines || {}), [sDraft.routine]: cur }; saveSettings(); }
+  }
+  $('sFinish').addEventListener('click', async () => {
+    const done = sDraft.items.filter(i => i.done);
+    rememberRoutine();
+    if (!done.length) { toast('Routine saved. Tick at least one stretch to log a session.'); renderStretch(); return; }
+    const now = Date.now();
+    const doc = { id: 's' + now, kind: 'stretch', date: C.ymd(today()), ts: now, routine: sDraft.routine, min: Math.max(1, Math.round(C.stretchSeconds(done) / 60)), items: done.map(({ name, sec, sides }) => ({ name, sec, sides })), notes: '' };
+    try { await save('sessions', doc); stopTimer(); sActive = -1; sDraft = newSDraft(sDraft.routine); saveSDraft(); toast('Stretching saved'); setView('today'); }
+    catch (err) { toast('Could not save. Try again.'); }
+  });
 
   /* ---------- lift draft ---------- */
   const rowsFor = e => Array.from({ length: e.sets }, () => ({ w: '', r: '', done: false }));
@@ -116,7 +252,7 @@
         card.querySelectorAll(`input[data-j="${j}"]`).forEach(inp => { if (inp.value === '' && inp.placeholder !== '') { row[inp.dataset.f] = inp.placeholder; } });
         if (!draft.started) draft.started = Date.now();
         const more = draft.ex.some(x => x.rows.some(r => !r.done));
-        if (more && S.rest > 0) startTimer(S.rest + (ex.big ? 60 : 0));
+        if (more && S.rest > 0) startTimer(S.rest + (ex.big ? 60 : 0), 'Rest');
       }
       saveDraft(); renderLift(); return;
     }
@@ -174,14 +310,21 @@
   });
 
   /* ---------- rest timer ---------- */
-  let tEnd = 0, tInt = null;
-  function startTimer(sec) { tEnd = Date.now() + sec * 1000; $('timer').hidden = false; clearInterval(tInt); tInt = setInterval(tick, 250); tick(); }
-  function stopTimer() { clearInterval(tInt); $('timer').hidden = true; tEnd = 0; }
+  let tEnd = 0, tInt = null, tDone = null, tFired = false;
+  function startTimer(sec, label = 'Rest', onDone = null) {
+    tEnd = Date.now() + sec * 1000; tDone = onDone; tFired = false; $('tLbl').textContent = label;
+    $('timer').hidden = false; clearInterval(tInt); tInt = setInterval(tick, 250); tick();
+  }
+  function stopTimer() { clearInterval(tInt); $('timer').hidden = true; tEnd = 0; tDone = null; }
+  function beep() {
+    try { const ac = beep.ac || (beep.ac = new (window.AudioContext || window.webkitAudioContext)()); const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = 880; g.gain.value = 0.15; o.connect(g); g.connect(ac.destination); o.start(); o.stop(ac.currentTime + 0.25); } catch (e) { }
+    if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+  }
   function tick() {
     const left = Math.round((tEnd - Date.now()) / 1000), a = Math.abs(left);
     $('tTime').textContent = (left < 0 ? '+' : '') + Math.floor(a / 60) + ':' + String(a % 60).padStart(2, '0');
     $('timer').classList.toggle('over', left < 0);
-    if (left === 0 && navigator.vibrate) navigator.vibrate([200, 100, 200]);
+    if (left <= 0 && !tFired) { tFired = true; beep(); if (tDone) { const f = tDone; tDone = null; f(); return; } }
     if (left < -300) stopTimer();
   }
   $('tMinus').onclick = () => { tEnd -= 15000; tick(); };
@@ -194,12 +337,13 @@
     $('todayLine').textContent = d.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
     $('todayPlan').innerHTML = st.items.map((it, k) => {
       const title = it.kind === 'lift' ? it.tpl : it.label;
-      const sub = it.kind === 'lift' ? (it.optional ? 'Optional' : 'Lift') + ' · ' + tplList(it.tpl).length + ' exercises' : (it.min ? it.min + ' min' : 'Easy') + (it.got ? ` · ${it.got} logged` : '') + (it.optional ? ' · optional' : '');
+      const sub = it.kind === 'stretch' ? esc(it.routine) + (it.got ? ` · ${it.got} min logged` : '') + ' · optional' : it.kind === 'lift' ? (it.optional ? 'Optional' : 'Lift') + ' · ' + tplList(it.tpl).length + ' exercises' : (it.min ? it.min + ' min' : 'Easy') + (it.got ? ` · ${it.got} logged` : '') + (it.optional ? ' · optional' : '');
       return `<div class="plan ${it.done ? 'done' : ''}"><span class="dot">${it.done ? '✓' : ''}</span><div><b>${esc(title)}</b><span class="hint">${esc(sub)}</span></div>
-        ${it.done ? '' : `<button class="btn ghost sm" data-go="${k}">${it.kind === 'lift' ? 'Start' : 'Log'}</button>`}</div>`;
+        ${it.done ? '' : `<button class="btn ghost sm" data-go="${k}">${it.kind === 'cardio' ? 'Log' : 'Start'}</button>`}</div>`;
     }).join('');
     $('todayPlan').onclick = e => {
       const b = e.target.closest('[data-go]'); if (!b) return; const it = st.items[+b.dataset.go];
+      if (it.kind === 'stretch') { if (sDraft.routine !== it.routine && !sDraft.items.some(x => x.done)) { sDraft = newSDraft(it.routine); saveSDraft(); } setView('stretch'); return; }
       if (it.kind === 'lift') {
         const empty = !draft.ex.some(x => x.rows.some(r => r.r !== '' || r.w !== ''));
         if (draft.tpl !== it.tpl && empty) { draft = newDraft(it.tpl); saveDraft(); }
@@ -314,7 +458,7 @@
 
   /* ---------- progress ---------- */
   function renderProgress() {
-    const names = allExerciseNames().filter(n => C.historyFor(sessions, n).length);
+    const names = loggedExerciseNames().filter(n => C.historyFor(sessions, n).length);
     const sel = $('pEx'), cur = sel.value;
     if (!names.length) { sel.innerHTML = '<option>No lifts logged yet</option>'; $('pChart').innerHTML = ''; $('pStats').innerHTML = '<p class="hint">Finish a workout and your progress charts show up here.</p>'; $('prList').innerHTML = ''; return; }
     sel.innerHTML = names.map(n => `<option ${n === cur ? 'selected' : ''}>${esc(n)}</option>`).join('');
@@ -339,6 +483,7 @@
 
   /* ---------- history + settings ---------- */
   function summary(s) {
+    if (s.kind === 'stretch') return `Stretch · ${s.routine} · ${s.min} min`;
     if (s.kind === 'cardio') return `${s.type} · ${s.min} min${s.km ? ' · ' + s.km + ' km' : ''}`;
     return `${s.tpl || 'Lift'} · ${(s.exercises || []).length} exercises${s.mins ? ' · ' + s.mins + ' min' : ''}`;
   }
@@ -346,7 +491,7 @@
     const rows = [...sessions.map(s => ({ ...s, _k: 's' })), ...body.map(b => ({ ...b, _k: 'b' }))].sort((a, b) => a.date === b.date ? (b.ts || 0) - (a.ts || 0) : a.date < b.date ? 1 : -1);
     $('hList').innerHTML = rows.length ? rows.slice(0, 150).map(s => {
       const title = s._k === 'b' ? 'Weigh-in' + (s.w ? ' · ' + C.fmtW(s.w, U()) + ' ' + U() : '') + (s.waist ? ' · waist ' + s.waist + '″' : '') : summary(s);
-      const det = s._k === 'b' ? '' : s.kind === 'cardio' ? `<p class="hint">${esc(s.effort || '')}${s.hr ? ' · ' + esc(s.hr) + ' bpm' : ''}${s.notes ? ' · ' + esc(s.notes) : ''}</p>` :
+      const det = s._k === 'b' ? '' : s.kind === 'stretch' ? `<p class="hint">${esc((s.items || []).map(i => i.name).join(', '))}</p>` : s.kind === 'cardio' ? `<p class="hint">${esc(s.effort || '')}${s.hr ? ' · ' + esc(s.hr) + ' bpm' : ''}${s.notes ? ' · ' + esc(s.notes) : ''}</p>` :
         `<ul>${(s.exercises || []).map(e => `<li><b>${esc(e.name)}</b>: ${e.sets.map(x => (x.w ? esc(C.fmtW(x.w, U())) + '×' : '') + esc(x.r)).join(', ')}</li>`).join('')}</ul>${s.notes ? `<p class="hint">${esc(s.notes)}</p>` : ''}`;
       return `<details class="item"><summary><b>${esc(title)}</b><span class="d">${esc(s.date)}</span></summary>${det}<button class="mini" data-del="${esc(s.id)}" data-k="${s._k}">Delete</button></details>`;
     }).join('') : '<p class="hint">Nothing logged yet.</p>';
@@ -386,7 +531,7 @@
       if (/^\s*\{/.test(text)) {
         data = JSON.parse(text);
         if (!Array.isArray(data.sessions) || !Array.isArray(data.body)) throw new Error('Not a Trainlog backup');
-        if (data.settings && data.settings.tplOverrides) { S.tplOverrides = { ...data.settings.tplOverrides, ...S.tplOverrides }; saveSettings(); }
+        if (data.settings) { S.tplOverrides = { ...(data.settings.tplOverrides || {}), ...S.tplOverrides }; S.stretchRoutines = { ...(data.settings.stretchRoutines || {}), ...S.stretchRoutines }; saveSettings(); }
       } else data = C.fromCsv(text);
       let n = 0;
       for (const s of data.sessions) if (s && s.id && s.date && s.kind) { await save('sessions', s); n++; }
@@ -404,13 +549,13 @@
   }
   function renderAll() {
     document.querySelectorAll('#unitSeg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.u === U()));
-    renderStats(); renderToday(); renderLift(); renderCardio(); renderBody(); renderProgress(); renderHistory();
+    renderStats(); renderToday(); renderLift(); renderCardio(); renderStretch(); renderBody(); renderProgress(); renderHistory();
   }
   function setView(v) {
     view = v; ls.set('view', v);
-    document.querySelectorAll('.tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.v === v));
+    document.querySelectorAll('.tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.v === v || (v === 'library' && b.dataset.v === (libFor === 'stretch' ? 'stretch' : 'lift'))));
     document.querySelectorAll('[data-view]').forEach(s => s.hidden = s.id !== 'v-' + v);
-    renderAll(); scrollTo(0, 0);
+    if (v !== 'library') renderAll(); scrollTo(0, 0);
   }
   document.querySelector('.tabs').addEventListener('click', e => { const v = e.target.dataset.v; if (v) setView(v); });
   $('unitSeg').addEventListener('click', e => {
@@ -427,7 +572,11 @@
     const dayPlan = C.planFor(today()).items.find(i => i.kind === 'lift');
     const started = d && d.ex && d.ex.some(x => x.rows.some(r => r.r !== '' || r.w !== ''));
     draft = (d && (d.date === todayStr || started)) ? d : newDraft(dayPlan ? dayPlan.tpl : 'No-gym circuit');
-    setView(['today', 'lift', 'cardio', 'body', 'progress', 'history'].includes(view) ? view : 'today');
+    const sd = ls.get('sdraft', null);
+    sDraft = sd && sd.items && (sd.date === todayStr || sd.items.some(i => i.done)) ? sd : newSDraft('Daily mobility');
+    if (!routineNames().includes(sDraft.routine)) sDraft = newSDraft('Daily mobility');
+    setView(['today', 'lift', 'cardio', 'stretch', 'body', 'progress', 'history'].includes(view) ? view : 'today');
+    loadLib().then(() => { renderLift(); renderStretch(); }).catch(() => { });
     if (navigator.storage && navigator.storage.persist) {
       try { const p = await navigator.storage.persist(); $('storageNote').textContent = p ? 'Storage is marked permanent on this device.' : 'Tip: add this app to your home screen so your phone keeps the data.'; } catch (e) { }
     }

@@ -54,8 +54,43 @@
       <datalist id="exNames"></datalist>
       <button class="btn ghost" id="addEx">Add</button>
     </div>
+    <button class="btn ghost wide" data-lib="lift" style="margin-top:8px">Browse exercise library</button>
     <label for="liftNotes">Notes</label>
     <textarea id="liftNotes" placeholder="Sleep, energy, anything to remember"></textarea>
+  </section>
+
+  <!-- STRETCH -->
+  <section id="v-stretch" data-view hidden>
+    <div class="row between">
+      <select id="sRoutine" aria-label="Routine"></select>
+      <button class="btn ghost sm" id="sFinish">Finish</button>
+    </div>
+    <p class="hint" id="sMeta"></p>
+    <div id="sList"></div>
+    <div class="row" style="margin-top:14px">
+      <input id="sNew" list="stretchNames" placeholder="Add a stretch" style="flex:1">
+      <datalist id="stretchNames"></datalist>
+      <button class="btn ghost" id="sAdd">Add</button>
+    </div>
+    <button class="btn ghost wide" data-lib="stretch" style="margin-top:8px">Browse stretches</button>
+    <div class="row" style="margin-top:8px">
+      <input id="sNewRoutine" placeholder="New routine name" style="flex:1">
+      <button class="btn ghost" id="sMakeRoutine">Create</button>
+    </div>
+  </section>
+
+  <!-- LIBRARY -->
+  <section id="v-library" data-view hidden>
+    <div class="row between"><h2 style="margin:8px 0">Exercise library</h2><button class="btn ghost sm" id="libBack">Done</button></div>
+    <p class="hint" id="libFor"></p>
+    <input id="libQ" type="search" placeholder="Search 870+ exercises" autocomplete="off">
+    <div class="grid3" style="margin-top:6px">
+      <select id="libMuscle" aria-label="Muscle"></select>
+      <select id="libEquip" aria-label="Equipment"></select>
+      <select id="libCat" aria-label="Type"></select>
+    </div>
+    <p class="hint" id="libCount"></p>
+    <div id="libList"></div>
   </section>
 
   <!-- CARDIO -->
@@ -129,6 +164,7 @@
 
 <div class="timer" id="timer" hidden>
   <button class="tbtn" id="tMinus" aria-label="Less rest">−15</button>
+  <span class="lbl" id="tLbl"></span>
   <b id="tTime">0:00</b>
   <button class="tbtn" id="tPlus" aria-label="More rest">+15</button>
   <button class="tbtn" id="tStop" aria-label="Stop timer">✕</button>
@@ -138,8 +174,9 @@
   <button role="tab" data-v="today">Today</button>
   <button role="tab" data-v="lift">Lift</button>
   <button role="tab" data-v="cardio">Cardio</button>
-  <button role="tab" data-v="body">Body</button>
-  <button role="tab" data-v="progress">Progress</button>
+  <button role="tab" data-v="stretch">Stretch</button>
+  <button role="tab" data-v="body">Weight</button>
+  <button role="tab" data-v="progress">Stats</button>
   <button role="tab" data-v="history">More</button>
 </nav>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>

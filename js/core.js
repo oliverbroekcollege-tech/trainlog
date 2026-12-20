@@ -26,6 +26,15 @@
     'Friday pump': [E('Dumbbell curl', 3, 10, 15), E('Overhead triceps extension', 3, 10, 15), E('Lateral raise', 3, 15, 20), E('Face pull', 3, 15, 20), E('Push-up', 2, 15, 30, { bw: 1 })],
     'No-gym circuit': [E('Push-up', 4, 15, 25, { bw: 1 }), E('Bulgarian split squat', 4, 10, 15, { bw: 1 }), E('Pike push-up', 4, 8, 12, { bw: 1 }), E('Backpack row', 4, 10, 15, { bw: 1 }), E('Walking lunge', 4, 20, 24, { bw: 1 }), E('Plank (sec)', 4, 45, 60, { bw: 1, time: 1 })]
   };
+  // Stretch routines: sec = hold per side when sides is true.
+  const S_ = (name, sec, sides = false) => ({ name, sec, sides });
+  const STRETCH_ROUTINES = {
+    'Daily mobility': [S_('Couch stretch', 60, true), S_('90/90 hip switch', 60), S_('Pigeon stretch', 60, true), S_('Hamstring Stretch', 45, true), S_('Thoracic open book', 45, true), S_('Doorway pec stretch', 45), S_('Calf Stretch Hands Against Wall', 45, true), S_("Child's Pose", 60)],
+    'Post-run': [S_('Standing quad stretch', 30, true), S_('Calf Stretch Hands Against Wall', 30, true), S_('Hamstring Stretch', 30, true), S_('Kneeling hip flexor stretch', 30, true), S_('Figure-4 glute stretch', 30, true)],
+    'Pre-lift warm-up': [S_('Leg swings', 30, true), S_('Arm Circles', 30), S_('Cat Stretch', 30), S_('Groiners', 30), S_('Inchworm', 45), S_('World\'s greatest stretch', 30, true)],
+    'Swim shoulders': [S_('Doorway pec stretch', 45), S_('Cross-body shoulder stretch', 30, true), S_('Overhead Lat', 30, true), S_('Sleeper stretch', 30, true), S_('Thoracic open book', 30, true)]
+  };
+  const stretchSeconds = items => items.reduce((a, it) => a + it.sec * (it.sides ? 2 : 1), 0);
   const CTYPES = ['Run', 'Bike', 'Swim', 'Padel', 'Walk', 'Hike', 'Row', 'Sail'];
   const CKINDS = ['Zone 2', 'Intervals', 'Long', 'Match / game'];
 
@@ -39,6 +48,7 @@
     { short: 'Sat', items: [{ kind: 'cardio', label: 'Walk, 10k steps', types: ['Walk', 'Hike'], min: 0, optional: true }] },
     { short: 'Sun', items: [{ kind: 'cardio', label: 'Long session 60 to 90 min', types: null, min: 60 }] }
   ];
+  WEEK.forEach(w => w.items.push({ kind: 'stretch', label: 'Mobility 10 min', routine: 'Daily mobility', optional: true }));
   const dayIdx = d => (d.getDay() + 6) % 7;
   const planFor = d => WEEK[dayIdx(d)];
 
@@ -128,6 +138,7 @@
     const date = ymd(d), plan = planFor(d);
     const lifts = sessions.filter(s => s.kind === 'lift' && s.date === date);
     const cardio = sessions.filter(s => s.kind === 'cardio' && s.date === date);
+    const stretch = sessions.filter(s => s.kind === 'stretch' && s.date === date);
     const used = new Set();
     const items = plan.items.map(it => {
       if (it.kind === 'lift') {
@@ -135,11 +146,12 @@
         if (hit) used.add(hit);
         return { ...it, done: !!hit };
       }
+      if (it.kind === 'stretch') return { ...it, done: stretch.length > 0, got: stretch.reduce((a, s) => a + (+s.min || 0), 0) };
       const match = cardio.filter(s => !it.types || it.types.includes(s.type));
       const min = match.reduce((a, s) => a + (+s.min || 0), 0);
       return { ...it, done: match.length > 0 && min >= it.min * 0.75, got: min };
     });
-    const trained = lifts.length + cardio.length > 0;
+    const trained = lifts.length + cardio.length + stretch.length > 0;
     const required = items.filter(i => !i.optional);
     return { date, items, trained, planned: required.length > 0, complete: required.every(i => i.done) };
   }
@@ -171,7 +183,8 @@
     const q = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
     const L = [CSV_HEAD.join(',')];
     [...sessions].sort((a, b) => (a.ts || 0) - (b.ts || 0)).forEach(s => {
-      if (s.kind === 'cardio') L.push([s.date, 'cardio', s.type, '', '', '', '', s.min, s.km, s.notes, s.effort, s.hr || ''].map(q).join(','));
+      if (s.kind === 'stretch') L.push([s.date, 'stretch', s.routine, (s.items || []).map(i => i.name).join('; '), '', '', '', s.min, '', s.notes].map(q).join(','));
+      else if (s.kind === 'cardio') L.push([s.date, 'cardio', s.type, '', '', '', '', s.min, s.km, s.notes, s.effort, s.hr || ''].map(q).join(','));
       else (s.exercises || []).forEach(e => e.sets.forEach((x, i) => L.push([s.date, 'lift', s.tpl, e.name, i + 1, x.w, x.r, '', '', s.notes].map(q).join(','))));
     });
     [...body].sort((a, b) => a.date < b.date ? -1 : 1).forEach(b => L.push([b.date, 'weigh-in', '', '', '', b.w ?? '', '', '', '', '', '', '', b.waist ?? ''].map(q).join(',')));
@@ -212,6 +225,8 @@
         ex.sets.push({ w: +get(r, 'weight_lb') || 0, r: +get(r, 'reps') || 0 });
       } else if (kind === 'cardio') {
         sessions.push({ id: 'csv-' + date + '-c' + k, kind: 'cardio', date, ts: ts + k, type: get(r, 'session_or_type') || 'Run', effort: get(r, 'effort'), min: +get(r, 'minutes') || 0, km: +get(r, 'km') || 0, hr: +get(r, 'avg_hr') || null, notes: get(r, 'notes') });
+      } else if (kind === 'stretch') {
+        sessions.push({ id: 'csv-' + date + '-s' + k, kind: 'stretch', date, ts: ts + k, routine: get(r, 'session_or_type'), min: +get(r, 'minutes') || 0, items: get(r, 'exercise').split(';').map(n => n.trim()).filter(Boolean).map(name => ({ name })), notes: get(r, 'notes') });
       } else if (kind === 'weigh-in') {
         let waist = +get(r, 'waist_in') || null;
         const m = /waist\s*([\d.]+)/i.exec(get(r, 'notes')); if (!waist && m) waist = +m[1];
@@ -221,6 +236,6 @@
     return { sessions: [...lifts.values(), ...sessions], body };
   }
 
-  const Core = { KG, ymd, parseYmd, addDays, weekStart, round, toUnit, fromUnit, fmtW, TEMPLATES, CTYPES, CKINDS, WEEK, planFor, dayIdx, e1rm, increment, historyFor, bestE1rm, target, avg7, weeklyRate, trend, cardioMinutes, dayStatus, missedRun, streak, toCsv, parseCsv, fromCsv };
+  const Core = { KG, ymd, parseYmd, addDays, weekStart, round, toUnit, fromUnit, fmtW, TEMPLATES, STRETCH_ROUTINES, stretchSeconds, CTYPES, CKINDS, WEEK, planFor, dayIdx, e1rm, increment, historyFor, bestE1rm, target, avg7, weeklyRate, trend, cardioMinutes, dayStatus, missedRun, streak, toCsv, parseCsv, fromCsv };
   if (typeof module !== 'undefined' && module.exports) module.exports = Core; else root.Core = Core;
 })(typeof self !== 'undefined' ? self : this);
