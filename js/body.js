@@ -125,17 +125,22 @@
 
   /* ---------- DEXA ---------- */
   function dexa() {
-    const list = D.dexa, U = A.U();
+    const list = D.dexa, U = A.U(), W1 = (v, d = 1) => (+C.toUnit(v, U).toFixed(d)).toString();
     const pts = list.slice().reverse().map(x => ({ x: x.date.slice(2, 7), b: +x.bf }));
     const [a, b] = list;
     box().innerHTML = `<h2>DEXA scans</h2><p class="hint">The gold standard for body composition. Every 8–10 weeks anchors your phase decisions.</p>
       <div class="grid2"><div><label for="dDate">Scan date</label><input type="date" id="dDate" value="${A.todayStr()}"></div><div><label for="dW">Total (${U})</label><input id="dW" type="number" inputmode="decimal" step="0.1"></div>
       <div><label for="dBf">Body fat %</label><input id="dBf" type="number" inputmode="decimal" step="0.1"></div><div><label for="dLean">Lean mass (${U})</label><input id="dLean" type="number" inputmode="decimal" step="0.1"></div>
       <div><label for="dFat">Fat mass (${U})</label><input id="dFat" type="number" inputmode="decimal" step="0.1"></div><div><label for="dVat">Visceral fat (${U})</label><input id="dVat" type="number" inputmode="decimal" step="0.01"></div></div>
+      <details class="box"><summary>More from the report (optional)</summary><div class="grid2">
+        <div><label for="dBone">Bone mass (${U})</label><input id="dBone" type="number" inputmode="decimal" step="0.1"></div><div><label for="dRmr">RMR (kcal)</label><input id="dRmr" type="number" inputmode="numeric"></div>
+        <div><label for="dLmi">Lean mass index</label><input id="dLmi" type="number" inputmode="decimal" step="0.1"></div><div><label for="dAlmi">ALMI (kg/m²)</label><input id="dAlmi" type="number" inputmode="decimal" step="0.1"></div>
+        <div><label for="dArms">Arms fat %</label><input id="dArms" type="number" inputmode="decimal" step="0.1"></div><div><label for="dTrunk">Trunk fat %</label><input id="dTrunk" type="number" inputmode="decimal" step="0.1"></div>
+        <div><label for="dLegs">Legs fat %</label><input id="dLegs" type="number" inputmode="decimal" step="0.1"></div><div><label for="dBmd">Bone density (g/cm²)</label><input id="dBmd" type="number" inputmode="decimal" step="0.01"></div></div></details>
       <label for="dNotes">Where / notes</label><input id="dNotes"><button class="btn red wide" data-a="saved" style="margin-top:12px">Save scan</button>
-      ${a && b ? `<div class="card"><p><b>Since ${esc(b.date)}</b></p><div class="kv"><span>Body fat</span><b>${(a.bf - b.bf > 0 ? '+' : '') + (a.bf - b.bf).toFixed(1)} pts</b></div>${a.lean && b.lean ? `<div class="kv"><span>Lean mass</span><b>${(a.lean - b.lean > 0 ? '+' : '') + A.W(a.lean - b.lean)} ${U}</b></div>` : ''}${a.fat && b.fat ? `<div class="kv"><span>Fat mass</span><b>${(a.fat - b.fat > 0 ? '+' : '') + A.W(a.fat - b.fat)} ${U}</b></div>` : ''}</div>` : ''}
+      ${a && b ? `<div class="card"><p><b>Since ${esc(b.date)}</b></p><div class="kv"><span>Body fat</span><b>${(a.bf - b.bf > 0 ? '+' : '') + (a.bf - b.bf).toFixed(1)} pts</b></div>${a.lean && b.lean ? `<div class="kv"><span>Lean mass</span><b>${(a.lean - b.lean > 0 ? '+' : '') + W1(a.lean - b.lean)} ${U}</b></div>` : ''}${a.fat && b.fat ? `<div class="kv"><span>Fat mass</span><b>${(a.fat - b.fat > 0 ? '+' : '') + W1(a.fat - b.fat)} ${U}</b></div>` : ''}</div>` : ''}
       ${pts.length > 1 ? `<h2>Body fat %</h2>${A.lineChart(pts, { label: 'DEXA body fat', goal: +S.goalBf || null, fmt: x => x.toFixed(1) + '%' })}` : ''}
-      <div class="list">${list.map(x => `<div class="li"><div><b>${esc(x.date)} · ${x.bf}%</b><span class="hint">${x.w ? A.W(x.w) + ' ' + U : ''}${x.lean ? ' · lean ' + A.W(x.lean) : ''}${x.fat ? ' · fat ' + A.W(x.fat) : ''}${x.vat ? ' · VAT ' + A.W(x.vat) : ''}${x.notes ? ' · ' + esc(x.notes) : ''}</span></div><button class="mini" data-deld="${esc(x.id)}">✕</button></div>`).join('') || '<p class="hint">No scans yet. Add your last DEXA as a baseline.</p>'}</div>`;
+      <div class="list">${list.map(x => `<div class="li"><div><b>${esc(x.date)} · ${x.bf}%</b><span class="hint">${x.w ? W1(x.w) + ' ' + U : ''}${x.lean ? ' · lean ' + W1(x.lean) : ''}${x.fat ? ' · fat ' + W1(x.fat) : ''}${x.vat ? ' · VAT ' + W1(x.vat, 2) : ''}${x.bone ? ' · bone ' + W1(x.bone) : ''}${x.rmr ? ' · RMR ' + x.rmr : ''}${x.almi ? ' · ALMI ' + x.almi : ''}${x.region && x.region.trunk ? ' · arms/trunk/legs ' + [x.region.arms, x.region.trunk, x.region.legs].map(r => r ?? '–').join('/') + '%' : ''}${x.notes ? ' · ' + esc(x.notes) : ''}</span></div><button class="mini" data-deld="${esc(x.id)}">✕</button></div>`).join('') || '<p class="hint">No scans yet. Add your last DEXA as a baseline.</p>'}</div>`;
   }
 
   /* ---------- events ---------- */
@@ -175,7 +180,8 @@
     if (a === 'saved') {
       const bf = +$('dBf').value; if (!bf) { A.toast('Enter body fat %'); return; }
       const num = id => $(id).value ? Math.round(A.fromU($(id).value) * 100) / 100 : null;
-      await A.save('dexa', { id: 'd' + Date.now(), date: $('dDate').value || A.todayStr(), ts: Date.now(), w: num('dW'), bf, lean: num('dLean'), fat: num('dFat'), vat: num('dVat'), notes: $('dNotes').value.trim() });
+      const raw = id => $(id).value ? +$(id).value : null;
+      await A.save('dexa', { id: 'd' + Date.now(), date: $('dDate').value || A.todayStr(), ts: Date.now(), w: num('dW'), bf, lean: num('dLean'), fat: num('dFat'), vat: num('dVat'), bone: num('dBone'), rmr: raw('dRmr'), lmi: raw('dLmi'), almi: raw('dAlmi'), bmd: raw('dBmd'), region: { arms: raw('dArms'), trunk: raw('dTrunk'), legs: raw('dLegs') }, notes: $('dNotes').value.trim() });
       A.toast('Scan saved'); render();
     }
   });

@@ -190,3 +190,9 @@ ol.hint{padding-left:18px}
 .seg.wide4 button,.seg.wide5 button{padding:8px 2px;font-size:14px}
 ol.hint{padding-left:18px}
 .howto{display:block}
+
+/* layout fixes: keep the last content clear of the tab bar, timer and home indicator */
+main.wrap{padding-bottom:calc(220px + env(safe-area-inset-bottom))}
+.sheet-body{max-height:calc(100dvh - 40px - env(safe-area-inset-top));padding-bottom:calc(40px + env(safe-area-inset-bottom));overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.tabs{padding-bottom:max(env(safe-area-inset-bottom),6px)}
+.timer{bottom:calc(72px + env(safe-area-inset-bottom))}
