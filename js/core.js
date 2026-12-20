@@ -24,6 +24,7 @@
     'Lower B': [E('Deadlift', 3, 4, 6, { big: 1 }), E('Leg press', 3, 10, 12, { big: 1 }), E('Hamstring curl', 3, 10, 15), E('Bulgarian split squat', 2, 8, 12), E('Hanging leg raise', 3, 10, 15, { bw: 1 })],
     'Upper B': [E('Pull-up', 4, 6, 10, { bw: 1 }), E('Incline dumbbell press', 4, 8, 10), E('Seated cable row', 3, 10, 12), E('Lateral raise', 4, 12, 20), E('Biceps curl', 3, 10, 12)],
     'Friday pump': [E('Dumbbell curl', 3, 10, 15), E('Overhead triceps extension', 3, 10, 15), E('Lateral raise', 3, 15, 20), E('Face pull', 3, 15, 20), E('Push-up', 2, 15, 30, { bw: 1 })],
+    'Core': [E('Hanging knee raise', 3, 10, 15, { bw: 1 }), E('Ab wheel rollout', 3, 8, 12, { bw: 1 }), E('Pallof press', 3, 10, 12), E('Side plank', 2, 30, 60, { bw: 1, time: 1 }), E('Dead bug', 3, 8, 12, { bw: 1 }), E('Suitcase carry', 3, 30, 45, { time: 1 })],
     'No-gym circuit': [E('Push-up', 4, 15, 25, { bw: 1 }), E('Bulgarian split squat', 4, 10, 15, { bw: 1 }), E('Pike push-up', 4, 8, 12, { bw: 1 }), E('Backpack row', 4, 10, 15, { bw: 1 }), E('Walking lunge', 4, 20, 24, { bw: 1 }), E('Plank (sec)', 4, 45, 60, { bw: 1, time: 1 })]
   };
   // Stretch routines: sec = hold per side when sides is true.
@@ -32,6 +33,7 @@
     'Daily mobility': [S_('Couch stretch', 60, true), S_('90/90 hip switch', 60), S_('Pigeon stretch', 60, true), S_('Hamstring Stretch', 45, true), S_('Thoracic open book', 45, true), S_('Doorway pec stretch', 45), S_('Calf Stretch Hands Against Wall', 45, true), S_("Child's Pose", 60)],
     'Post-run': [S_('Standing quad stretch', 30, true), S_('Calf Stretch Hands Against Wall', 30, true), S_('Hamstring Stretch', 30, true), S_('Kneeling hip flexor stretch', 30, true), S_('Figure-4 glute stretch', 30, true)],
     'Pre-lift warm-up': [S_('Leg swings', 30, true), S_('Arm Circles', 30), S_('Cat Stretch', 30), S_('Groiners', 30), S_('Inchworm', 45), S_('World\'s greatest stretch', 30, true)],
+    'Hamstrings & quads': [S_('Leg swings', 30, true), S_('Standing hamstring stretch (foot on bench)', 45, true), S_('Supine strap hamstring stretch', 60, true), S_('Seated single-leg hamstring stretch', 45, true), S_('Wide-leg forward fold', 45), S_('Couch stretch', 60, true), S_('Kneeling hip flexor stretch', 45, true), S_('Lying side quad stretch', 45, true), S_('Heel-sit quad stretch', 45), S_('Active straight-leg raise', 30, true)],
     'Swim shoulders': [S_('Doorway pec stretch', 45), S_('Cross-body shoulder stretch', 30, true), S_('Overhead Lat', 30, true), S_('Sleeper stretch', 30, true), S_('Thoracic open book', 30, true)]
   };
   const stretchSeconds = items => items.reduce((a, it) => a + it.sec * (it.sides ? 2 : 1), 0);

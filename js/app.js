@@ -77,7 +77,7 @@
   const IMG = 'https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/';
   function loadLib() {
     if (LIB) return Promise.resolve(LIB);
-    return libLoading || (libLoading = fetch('data/exercises.json').then(r => r.json()).then(d => { LIB = d; return d; }).catch(e => { libLoading = null; throw e; }));
+    return libLoading || (libLoading = Promise.all([fetch('data/exercises.json').then(r => r.json()), fetch('data/extras.json').then(r => r.json()).catch(() => [])]).then(([d, x]) => { LIB = [...d, ...x].sort((a, b) => a.n.localeCompare(b.n)); return LIB; }).catch(e => { libLoading = null; throw e; }));
   }
   function fromLib(x) {
     if (x.c === 'stretching') return { name: x.n, sec: 30, sides: false };
