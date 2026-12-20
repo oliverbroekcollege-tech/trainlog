@@ -1,5 +1,5 @@
 {
   "name": "trainlog",
   "private": true,
-  "scripts": { "test": "node --test test/*.test.js", "start": "python3 -m http.server 8080" }
+  "scripts": { "test": "node --test test/core.test.js test/coach.test.js", "start": "python3 -m http.server 8080" }
 }
