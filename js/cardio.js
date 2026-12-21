@@ -1,10 +1,11 @@
-/* Cardio tab: swim, run, bike and more with pace, speed, splits, heart-rate zones and records. */
+/* Cardio: a short log form under Train, and the records, trends and zones shown under Progress. */
 (function () {
   'use strict';
   const A = App, { C, K, $, esc, D, S } = A;
   const TYPES = ['Run', 'Bike', 'Swim', 'Padel', 'Walk', 'Hike', 'Row', 'Sail', 'Other'];
   const EFFORT = ['Easy', 'Zone 2', 'Tempo', 'Intervals', 'Long', 'Race', 'Match'];
   let f = A.ls.get('cform', null) || { type: 'Run', effort: 'Zone 2', stroke: 'Free', pool: 25, result: '', splits: [] };
+  let moreOpen = false;
   const saveF = () => A.ls.set('cform', f);
   const isSwim = t => t === 'Swim', isBike = t => t === 'Bike', isRow = t => t === 'Row', isPace = t => ['Run', 'Walk', 'Hike'].includes(t);
   const hasDist = t => !['Padel', 'Other', 'Sail'].includes(t);
@@ -23,50 +24,57 @@
   A.paceText = paceText; A.distText = distText;
 
   function render() {
-    const v = $('v-cardio'), t = f.type, z = zones();
-    const ws = C.weekStart(A.today()), we = C.addDays(ws, 6);
-    const wk = D.sessions.filter(s => s.kind === 'cardio' && s.date >= C.ymd(ws) && s.date <= C.ymd(we));
-    const by = {}; wk.forEach(s => by[s.type] = (by[s.type] || 0) + secOf(s) / 60);
-    const tot = Math.round(Object.values(by).reduce((a, b) => a + b, 0)), goal = +S.cardioGoal || 270, scale = Math.max(goal, tot);
-    const z2 = z[1];
-    v.innerHTML = `
-      <h2>Log cardio</h2>
+    const v = $('v-cardio'), t = f.type;
+    const tot = weekMin(0), goal = +S.cardioGoal || 270;
+    const extras = [f.effort, f.rpe ? 'effort ' + f.rpe : '', f.date && f.date !== A.todayStr() ? A.fmtDate(f.date) : ''].filter(Boolean).join(', ');
+    v.innerHTML = `${A.trainNav()}
       ${A.chips('type', TYPES.map(x => [x, x]), t)}
-      <div class="grid2" style="margin-top:6px">
-        <div><label for="cDur">Time (min or h:mm:ss)</label><input id="cDur" inputmode="text" placeholder="45 or 45:30" value="${esc(f.dur || '')}"></div>
-        ${hasDist(t) ? `<div><label for="cDist">Distance (${isSwim(t) ? 'm' : S.dist})</label><input id="cDist" type="number" inputmode="decimal" step="0.01" value="${esc(f.dist || '')}"></div>` : `<div><label for="cDate">Date</label><input type="date" id="cDate" value="${esc(f.date || A.todayStr())}"></div>`}
+      <div class="${hasDist(t) ? 'grid2' : ''}">
+        <div><label for="cDur">Time (min or h:mm:ss)</label><input id="cDur" inputmode="text" placeholder="45" value="${esc(f.dur || '')}"></div>
+        ${hasDist(t) ? `<div><label for="cDist">Distance (${isSwim(t) ? 'm' : S.dist})</label><input id="cDist" type="number" inputmode="decimal" step="0.01" value="${esc(f.dist || '')}"></div>` : ''}
       </div>
-      <p class="hint" id="cLive"></p>
-      ${hasDist(t) ? `<label for="cDate">Date</label><input type="date" id="cDate" value="${esc(f.date || A.todayStr())}">` : ''}
-      <div class="grid3"><div><label for="cHr">Avg HR</label><input id="cHr" type="number" inputmode="numeric" value="${esc(f.hr || '')}"></div><div><label for="cHrMax">Max HR</label><input id="cHrMax" type="number" inputmode="numeric" value="${esc(f.hrMax || '')}"></div>
-        ${isSwim(t) ? `<div><label for="cPool">Pool</label><select id="cPool">${[25, 50, 33].map(p => `<option value="${p}" ${+f.pool === p ? 'selected' : ''}>${p} m</option>`).join('')}</select></div>` : t === 'Padel' ? `<div><label for="cScore">Score</label><input id="cScore" placeholder="6-4 3-6 6-2" value="${esc(f.score || '')}"></div>` : `<div><label for="cElev">Climb (${S.dist === 'mi' ? 'ft' : 'm'})</label><input id="cElev" type="number" inputmode="numeric" value="${esc(f.elev || '')}"></div>`}</div>
-      <label>Type of session</label>${A.chips('effort', EFFORT.map(x => [x, x]), f.effort)}
-      ${isSwim(t) ? `<label>Stroke</label>${A.chips('stroke', ['Free', 'Breast', 'Back', 'Fly', 'Mixed', 'Drills'].map(x => [x, x]), f.stroke)}` : ''}
-      ${t === 'Padel' ? `<label>Result</label>${A.chips('result', [['W', 'Won'], ['L', 'Lost'], ['D', 'Just hitting']], f.result)}<label for="cPartner">Partner</label><input id="cPartner" value="${esc(f.partner || '')}">` : ''}
-      <label>How hard (1–10)</label><div class="score" data-rpe>${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => `<button data-rv="${n}" aria-pressed="${+f.rpe === n}">${n}</button>`).join('')}</div>
-      ${hasDist(t) ? `<details class="box" ${f.splits && f.splits.length ? 'open' : ''}><summary>Splits / laps (optional)</summary>
-        ${(f.splits || []).map((s, i) => `<div class="split"><span class="hint">${i + 1}</span><input data-sp="d" data-i="${i}" type="number" inputmode="decimal" step="0.01" placeholder="${isSwim(t) ? 'm' : S.dist}" value="${esc(s.d)}"><input data-sp="t" data-i="${i}" placeholder="m:ss" value="${esc(s.t)}"><button class="mini" data-dels="${i}">✕</button></div>`).join('')}
-        <button class="mini" data-a="addsplit">+ Add split</button></details>` : ''}
-      <label for="cNotes">Notes</label><textarea id="cNotes" placeholder="Route, conditions, how it felt">${esc(f.notes || '')}</textarea>
-      <button class="btn red wide" data-a="save" style="margin-top:12px">Save ${esc(t.toLowerCase())}</button>
+      ${t === 'Padel' ? `<label>Result</label>${A.chips('result', [['W', 'Won'], ['L', 'Lost'], ['D', 'Just hitting']], f.result)}` : ''}
+      <p class="hint" id="cLive" style="min-height:20px;margin-top:8px"></p>
+      <details class="more" id="cMore" ${moreOpen ? 'open' : ''}><summary><span>More details</span><span class="hint">${esc(extras)}</span></summary>
+        <label>Type of session</label>${A.chips('effort', EFFORT.map(x => [x, x]), f.effort)}
+        <label>How hard, 1 to 10</label><div class="score" data-rpe>${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => `<button data-rv="${n}" aria-pressed="${+f.rpe === n}">${n}</button>`).join('')}</div>
+        <div class="grid2"><div><label for="cHr">Average heart rate</label><input id="cHr" type="number" inputmode="numeric" value="${esc(f.hr || '')}"></div><div><label for="cHrMax">Max heart rate</label><input id="cHrMax" type="number" inputmode="numeric" value="${esc(f.hrMax || '')}"></div>
+          <div><label for="cDate">Date</label><input type="date" id="cDate" value="${esc(f.date || A.todayStr())}"></div>
+          ${isSwim(t) ? `<div><label for="cPool">Pool</label><select id="cPool">${[25, 50, 33].map(p => `<option value="${p}" ${+f.pool === p ? 'selected' : ''}>${p} m</option>`).join('')}</select></div>` : t === 'Padel' ? `<div><label for="cScore">Score</label><input id="cScore" placeholder="6-4 3-6 6-2" value="${esc(f.score || '')}"></div>` : `<div><label for="cElev">Climb (${S.dist === 'mi' ? 'ft' : 'm'})</label><input id="cElev" type="number" inputmode="numeric" value="${esc(f.elev || '')}"></div>`}</div>
+        ${isSwim(t) ? `<label>Stroke</label>${A.chips('stroke', ['Free', 'Breast', 'Back', 'Fly', 'Mixed', 'Drills'].map(x => [x, x]), f.stroke)}` : ''}
+        ${t === 'Padel' ? `<label for="cPartner">Partner</label><input id="cPartner" value="${esc(f.partner || '')}">` : ''}
+        ${hasDist(t) ? `<label>Splits</label>
+          ${(f.splits || []).map((s, i) => `<div class="split"><span class="hint">${i + 1}</span><input data-sp="d" data-i="${i}" aria-label="Split ${i + 1} distance" type="number" inputmode="decimal" step="0.01" placeholder="${isSwim(t) ? 'm' : S.dist}" value="${esc(s.d)}"><input data-sp="t" data-i="${i}" aria-label="Split ${i + 1} time" placeholder="m:ss" value="${esc(s.t)}"><button class="icon" data-dels="${i}" aria-label="Remove split ${i + 1}">${A.icon('close')}</button></div>`).join('')}
+          <button class="btn ghost sm" data-a="addsplit">Add split</button>` : ''}
+        <label for="cNotes">Notes</label><textarea id="cNotes">${esc(f.notes || '')}</textarea></details>
+      <button class="btn wide" data-a="save">Save ${esc(t === 'Other' ? 'session' : t.toLowerCase())}</button>
 
       <h2>This week</h2>
-      <div class="bars">${Object.entries(by).sort((a, b) => b[1] - a[1]).map(([k, m]) => `<div class="bar"><span>${esc(k)}</span><i style="width:${Math.max(3, m / scale * 100)}%"></i><span>${Math.round(m)} min</span></div>`).join('')}</div>
+      <div class="row between" style="margin-bottom:8px"><span>${tot} of ${goal} min</span><span class="${tot >= goal ? 'good' : 'hint'}">${tot >= goal ? 'Goal reached' : goal - tot + ' to go'}</span></div>
       <div class="meter"><i class="${tot >= goal ? 'ok' : ''}" style="width:${Math.min(100, tot / goal * 100)}%"></i></div>
-      <p class="hint">${tot} of ${goal} min${tot >= goal ? ' <span class="good">· goal hit ✓</span>' : ` · ${goal - tot} to go`}</p>
-
-      <div class="card"><p><b>Your Zone 2: ${z2.lo}–${z2.hi} bpm</b></p><p class="hint">Max HR ${S.maxHr ? S.maxHr + ' (measured)' : K.tanakaMax(+S.age || 20) + ' (estimated from age ' + (+S.age || 20) + ')'}${S.restHr ? ', resting ' + S.restHr : ''}. Change these in More → Settings.</p>
-        <div style="margin-top:6px">${z.map(x => `<div class="kv"><span>${esc(x.name)}</span><b>${x.lo}–${x.hi}</b></div>`).join('')}</div></div>
-
-      <h2>Records</h2>${records()}
-      <h2>Trend</h2><select id="cTrendType">${['Run', 'Bike', 'Swim'].map(x => `<option ${x === (f.trend || 'Run') ? 'selected' : ''}>${x}</option>`).join('')}</select><div class="chart" id="cTrend"></div>
-      <h2>Last 8 weeks</h2><div class="bars">${weeks(goal)}</div>
-      <h2>Recent</h2><div class="list">${D.sessions.filter(s => s.kind === 'cardio').slice(0, 15).map(row).join('') || '<p class="hint">Nothing logged yet.</p>'}</div>`;
-    live(); trend();
+      <h2>Recent</h2><div class="list">${D.sessions.filter(s => s.kind === 'cardio').slice(0, 5).map(row).join('') || '<p class="empty">Save a session and it shows up here.</p>'}</div>
+      <button class="link" data-goto="stats" data-opt="cardio">Records, trends and heart-rate zones</button>`;
+    live();
   }
+  const weekMin = back => { const a = C.addDays(C.weekStart(A.today()), -7 * back), from = C.ymd(a), to = C.ymd(C.addDays(a, 6)); return Math.round(D.sessions.filter(s => s.kind === 'cardio' && s.date >= from && s.date <= to).reduce((n, s) => n + secOf(s) / 60, 0)); };
+
+  /** Everything you look back on: shown under Progress. */
+  A.cardioStats = el => {
+    const goal = +S.cardioGoal || 270, z = zones(), wk = [7, 6, 5, 4, 3, 2, 1, 0].map(i => ({ i, m: weekMin(i) })), max = Math.max(goal, ...wk.map(w => w.m));
+    const ws = C.ymd(C.weekStart(A.today())), by = {}; D.sessions.filter(s => s.kind === 'cardio' && s.date >= ws).forEach(s => by[s.type] = (by[s.type] || 0) + secOf(s) / 60);
+    el.innerHTML = `<h2 style="margin-top:8px">Trend</h2>${A.chips('ctrend', ['Run', 'Bike', 'Swim'].map(x => [x, x]), f.trend || 'Run')}<div class="chart" id="cTrend"></div>
+      <h2>Last 8 weeks</h2>${wk.map(w => `<div class="bar"><span class="hint">${w.i ? A.fmtDate(C.ymd(C.addDays(C.weekStart(A.today()), -7 * w.i))) : 'This week'}</span><div class="meter"><i class="${w.m >= goal ? 'ok' : ''}" style="width:${w.m / max * 100}%"></i></div><span>${w.m} min</span></div>`).join('')}
+      <p class="hint" style="margin-top:8px">Green weeks reached your ${goal} min goal.${Object.keys(by).length ? ' This week: ' + Object.entries(by).sort((a, b) => b[1] - a[1]).map(([k, m]) => esc(k) + ' ' + Math.round(m)).join(', ') + ' min.' : ''}</p>
+      <h2>Records</h2>${records()}
+      <h2>Heart-rate zones</h2>${z.map(x => `<div class="kv"><span>${esc(x.name.replace(/^Z/, 'Zone '))}</span><b>${x.lo}–${x.hi} bpm</b></div>`).join('')}
+      <p class="hint" style="margin-top:8px">Max ${S.maxHr ? S.maxHr + ', measured' : K.tanakaMax(+S.age || 20) + ', estimated from your age'}${S.restHr ? '. Resting ' + S.restHr : ''}. Change these in settings.</p>`;
+    trend();
+    el.onclick = e => { const b = e.target.closest('[data-chips=ctrend] button'); if (b) { f.trend = b.dataset.cv; saveF(); A.cardioStats(el); } };
+  };
   function row(s) {
     const zn = K.zoneOf(s.hr, zones());
-    return `<div class="li"><div><b>${esc(s.type)}${s.km ? ' · ' + distText(s.type, s.km) : ''} · ${A.fmtDur(secOf(s))}</b><span class="hint">${esc(s.date.slice(5))}${s.km && secOf(s) ? ' · ' + paceText(s.type, secOf(s), s.km) : ''}${s.hr ? ' · ' + s.hr + ' bpm' + (zn ? ' (Z' + zn + ')' : '') : ''}${s.effort ? ' · ' + esc(s.effort) : ''}${s.result ? ' · ' + ({ W: 'won', L: 'lost', D: 'hitting' }[s.result] || '') + (s.score ? ' ' + esc(s.score) : '') : ''}</span></div></div>`;
+    const sub = [A.fmtDate(s.date), s.km && secOf(s) ? paceText(s.type, secOf(s), s.km) : '', s.hr ? s.hr + ' bpm' + (zn ? ' in zone ' + zn : '') : '', s.result ? { W: 'won', L: 'lost', D: 'hitting' }[s.result] + (s.score ? ' ' + s.score : '') : ''].filter(Boolean).join(', ');
+    return `<div class="li"><span><b>${esc(s.type)}${s.km ? ', ' + distText(s.type, s.km) : ''}</b><span class="hint">${esc(sub)}</span></span><span>${A.fmtDur(secOf(s))}</span></div>`;
   }
   function records() {
     const out = [];
@@ -74,34 +82,30 @@
     const best = (type, minKm, cmp) => all.filter(s => s.type === type && s.km >= minKm).sort(cmp)[0];
     const byPace = (a, b) => secOf(a) / a.km - secOf(b) / b.km, byDist = (a, b) => b.km - a.km;
     [['Run', [['Longest run', 0, byDist], ['Fastest 5k+ pace', 5, byPace], ['Fastest 10k+ pace', 10, byPace]]], ['Bike', [['Longest ride', 0, byDist], ['Fastest 20 km+ ride', 20, byPace]]], ['Swim', [['Longest swim', 0, byDist], ['Fastest 400 m+ pace', 0.4, byPace], ['Fastest 1500 m+ pace', 1.5, byPace]]]]
-      .forEach(([t, list]) => list.forEach(([label, min, cmp]) => { const s = best(t, min, cmp); if (s) out.push(`<div class="kv"><span>${label}</span><b>${distText(t, s.km)} · ${paceText(t, secOf(s), s.km)} <span class="hint">${esc(s.date.slice(5))}</span></b></div>`); }));
+      .forEach(([t, list]) => list.forEach(([label, min, cmp]) => { const s = best(t, min, cmp); if (s) out.push(`<div class="kv"><span>${label}</span><b>${distText(t, s.km)} at ${paceText(t, secOf(s), s.km)}<br><span class="hint">${esc(A.fmtDate(s.date))}</span></b></div>`); }));
     const padel = D.sessions.filter(s => s.kind === 'cardio' && s.type === 'Padel' && s.result);
-    if (padel.length) out.push(`<div class="kv"><span>Padel record</span><b>${padel.filter(s => s.result === 'W').length}W – ${padel.filter(s => s.result === 'L').length}L</b></div>`);
+    if (padel.length) out.push(`<div class="kv"><span>Padel record</span><b>${padel.filter(s => s.result === 'W').length} won, ${padel.filter(s => s.result === 'L').length} lost</b></div>`);
     return out.join('') || '<p class="hint">Log runs, rides and swims with a distance and your records show up here.</p>';
-  }
-  function weeks(goal) {
-    let out = ''; const ws = C.weekStart(A.today());
-    for (let i = 7; i >= 0; i--) { const s0 = C.addDays(ws, -7 * i), m = D.sessions.filter(s => s.kind === 'cardio' && s.date >= C.ymd(s0) && s.date <= C.ymd(C.addDays(s0, 6))).reduce((a, s) => a + secOf(s) / 60, 0); out += `<div class="bar"><span>${C.ymd(s0).slice(5)}</span><i class="${m >= goal ? 'ok' : ''}" style="width:${Math.min(100, Math.max(2, m / (goal * 1.3) * 100))}%"></i><span>${(m / 60).toFixed(1)} h</span></div>`; }
-    return out;
   }
   function trend() {
     const t = f.trend || 'Run', list = D.sessions.filter(s => s.kind === 'cardio' && s.type === t && s.km && secOf(s)).slice(0, 40).reverse();
     const val = s => isBike(t) ? A.kmTo(s.km) / (secOf(s) / 3600) : isSwim(t) ? secOf(s) / (s.km * 10) : secOf(s) / A.kmTo(s.km);
-    $('cTrend').innerHTML = A.lineChart(list.map(s => ({ x: s.date.slice(5), b: val(s) })), { label: t + ' pace', fmt: isBike(t) ? (x => x.toFixed(1)) : (x => A.fmtDur(x)), empty: 'Log two ' + t.toLowerCase() + 's with distance to see your ' + (isBike(t) ? 'speed' : 'pace') + ' trend.' }) +
+    $('cTrend').innerHTML = A.lineChart(list.map(s => ({ x: A.fmtDate(s.date), b: val(s) })), { label: t + ' pace', fmt: isBike(t) ? (x => x.toFixed(1)) : (x => A.fmtDur(x)), empty: 'Log two ' + t.toLowerCase() + 's with distance to see your ' + (isBike(t) ? 'speed' : 'pace') + ' trend.' }) +
       `<p class="hint">${isBike(t) ? 'Average speed, higher is better' : 'Average pace, lower is better'}.</p>`;
   }
   function live() {
     const sec = A.parseDur(f.dur), d = +f.dist, km = isSwim(f.type) ? d / 1000 : A.toKm(d);
     const zn = K.zoneOf(+f.hr, zones());
-    $('cLive').textContent = [sec ? A.fmtDur(sec) : '', sec && km ? paceText(f.type, sec, km) : '', zn ? 'Zone ' + zn : ''].filter(Boolean).join(' · ');
+    $('cLive').textContent = [sec ? A.fmtDur(sec) : '', sec && km ? paceText(f.type, sec, km) : '', zn ? 'Zone ' + zn : ''].filter(Boolean).join(', ');
   }
   const v = $('v-cardio');
+  v.addEventListener('toggle', e => { if (e.target.id === 'cMore') moreOpen = e.target.open; }, true);
   const map = { cDur: 'dur', cDist: 'dist', cHr: 'hr', cHrMax: 'hrMax', cElev: 'elev', cNotes: 'notes', cScore: 'score', cPartner: 'partner', cDate: 'date', cPool: 'pool' };
   v.addEventListener('input', e => {
     const k = map[e.target.id]; if (k) { f[k] = e.target.value; saveF(); live(); return; }
     if (e.target.dataset.sp) { f.splits[+e.target.dataset.i][e.target.dataset.sp] = e.target.value; saveF(); }
   });
-  v.addEventListener('change', e => { if (e.target.id === 'cTrendType') { f.trend = e.target.value; saveF(); trend(); } if (e.target.id === 'cPool' || e.target.id === 'cDate') { f[map[e.target.id]] = e.target.value; saveF(); } });
+  v.addEventListener('change', e => { if (e.target.id === 'cPool' || e.target.id === 'cDate') { f[map[e.target.id]] = e.target.value; saveF(); } });
   v.addEventListener('click', async e => {
     const b = e.target.closest('button'); if (!b) return;
     const ch = b.closest('[data-chips]');
@@ -119,12 +123,12 @@
         ...(isSwim(f.type) ? { pool: +f.pool || 25, stroke: f.stroke } : {}), ...(f.type === 'Padel' ? { result: f.result || '', score: f.score || '', partner: f.partner || '' } : {}), ...(splits.length ? { splits } : {}) };
       try {
         await A.save('sessions', doc);
-        f = { type: f.type, effort: f.effort, stroke: f.stroke, pool: f.pool, partner: f.partner, splits: [], trend: f.trend }; saveF();
-        A.toast(doc.type + ' saved' + (doc.km && sec ? ' · ' + paceText(doc.type, sec, doc.km) : '')); render();
+        f = { type: f.type, effort: f.effort, stroke: f.stroke, pool: f.pool, partner: f.partner, splits: [], trend: f.trend }; saveF(); moreOpen = false;
+        A.toast(doc.type + ' saved' + (doc.km && sec ? ', ' + paceText(doc.type, sec, doc.km) : '')); render();
         if (S.healthAuto && A.sendToHealth) A.sendToHealth({ type: 'workout', kind: doc.type.toLowerCase(), date: doc.date, minutes: Math.round(sec / 60), km: doc.km, name: doc.type });
       } catch (err) { A.toast('Could not save. Try again.'); }
       b.disabled = false;
     }
   });
-  A.register('cardio', { render });
+  A.register('cardio', { render, tab: 'train', head: () => ({ title: 'Train' }) });
 })();

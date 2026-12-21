@@ -5,10 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Trainlog</title>
 <meta name="description" content="Offline workout log with a research-based coach: progressive overload targets, cardio pace and zones, food, body and progress tracking.">
-<meta name="theme-color" content="#0e0e0e">
+<meta name="theme-color" content="#f5f6f6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#131516" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Trainlog">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
@@ -16,15 +17,7 @@
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-<header class="top">
-  <div class="wrap">
-    <div class="row between">
-      <h1>Trainlog</h1>
-      <div class="seg" id="unitSeg" aria-label="Weight units"><button data-u="lb">lb</button><button data-u="kg">kg</button></div>
-    </div>
-    <p class="sub" id="todayLine"></p>
-  </div>
-</header>
+<header class="top"><div class="wrap"><div class="grow"><h1 id="topTitle">Trainlog</h1><p class="hint" id="topSub"></p></div><div id="topAct"></div></div></header>
 
 <main class="wrap" id="main">
   <section id="v-today" data-view></section>
@@ -37,24 +30,24 @@
   <section id="v-more" data-view hidden></section>
 </main>
 
-<div class="timer" id="timer" hidden>
-  <button class="tbtn" id="tMinus" aria-label="15 seconds less">−15</button>
-  <span class="lbl" id="tLbl"></span>
-  <b id="tTime">0:00</b>
-  <button class="tbtn" id="tPlus" aria-label="15 seconds more">+15</button>
-  <button class="tbtn" id="tStop" aria-label="Stop timer">✕</button>
-</div>
+<div class="dock" id="dock" hidden><div class="wrap">
+  <div id="ask" hidden></div>
+  <div class="row" id="timer" hidden>
+    <span class="lbl" id="tLbl"></span>
+    <button id="tMinus" aria-label="15 seconds less">−15</button>
+    <b id="tTime">0:00</b>
+    <button id="tPlus" aria-label="15 seconds more">+15</button>
+    <button id="tStop">Skip</button>
+  </div>
+</div></div>
 
-<div class="sheet" id="sheet" hidden><div class="sheet-body" id="sheetBody" role="dialog" aria-modal="true"></div></div>
+<div class="sheet" id="sheet" hidden><div class="sheet-body" id="sheetBody" role="dialog" aria-modal="true" tabindex="-1"></div></div>
 
-<nav class="tabs" role="tablist">
-  <button role="tab" data-v="today">Today</button>
-  <button role="tab" data-v="lift">Lift</button>
-  <button role="tab" data-v="cardio">Cardio</button>
-  <button role="tab" data-v="stretch">Stretch</button>
-  <button role="tab" data-v="body">Body</button>
-  <button role="tab" data-v="stats">Stats</button>
-  <button role="tab" data-v="more">More</button>
+<nav class="tabs" aria-label="Main">
+  <button data-v="today">Today</button>
+  <button data-v="train">Train</button>
+  <button data-v="body">Body</button>
+  <button data-v="stats">Progress</button>
 </nav>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 

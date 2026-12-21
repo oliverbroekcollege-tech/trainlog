@@ -1,14 +1,15 @@
-/* Stats tab: lift progress, muscle heat map, weekly review, badges. */
+/* Progress tab: week, lifts, muscles, cardio, history and badges. Nothing is logged here. */
 (function () {
   'use strict';
   const A = App, { C, K, $, esc, cap, D, S } = A;
-  let seg = A.ls.get('statsSeg', 'lifts'), reviewBack = 0;
-  const ICON = { first: '🎯', w10: '💪', w50: '🏗️', w100: '💯', w250: '🏛️', s7: '🔥', s30: '⛓️', pr1: '⭐', pr25: '🌟', pr100: '🏆', c1: '❤️', c4: '🫀', c12: '🏊', run100: '🏃', bike500: '🚴', swim10: '🐟', padel10: '🎾', wt30: '⚖️', p7: '🍗', st10: '🧘', ph5: '📸', dexa2: '🩻' };
+  const SEGS = [['week', 'Week'], ['lifts', 'Lifts'], ['muscles', 'Muscles'], ['cardio', 'Cardio'], ['history', 'History']];
+  const known = s => s === 'badges' || SEGS.some(([k]) => k === s);
+  let seg = A.ls.get('statsSeg', 'week'), reviewBack = 0;
+  if (!known(seg)) seg = 'week';
 
   function render() {
-    const v = $('v-stats');
-    v.innerHTML = A.seg('statseg', [['lifts', 'Lifts'], ['muscles', 'Muscles'], ['review', 'Review'], ['badges', 'Badges']], seg).replace('class="seg"', 'class="seg wide4"') + '<div id="statsIn"></div>';
-    ({ lifts, muscles, review, badges })[seg]();
+    $('v-stats').innerHTML = A.seg('statseg', SEGS, seg === 'badges' ? 'week' : seg) + '<div id="statsIn"></div>';
+    ({ week, lifts, muscles, cardio: () => A.cardioStats(box()), history, badges })[seg]();
   }
   const box = () => $('statsIn');
 
@@ -18,69 +19,84 @@
     const cur = A.ls.get('statsEx', names[0]), name = names.includes(cur) ? cur : names[0];
     const h = K.historyFor(D.sessions, name).slice().reverse(), U = A.U();
     const weighted = h.some(x => K.bestOf(x.sets));
-    const pts = h.map(x => ({ x: x.date.slice(5), b: weighted ? C.toUnit(K.bestOf(x.sets), U) : x.sets.reduce((t, s) => t + s.r, 0) }));
+    const pts = h.map(x => ({ x: A.fmtDate(x.date), b: weighted ? C.toUnit(K.bestOf(x.sets), U) : x.sets.reduce((t, s) => t + s.r, 0) }));
     const f = h[0], l = h[h.length - 1];
     const prs = names.map(n => { let best = null; K.historyFor(D.sessions, n).forEach(x => x.sets.forEach(s => { const v = K.e1rm(s.w, s.r, s.rir); if (v && (!best || v > best.v)) best = { v, s, date: x.date }; })); return best && { n, ...best }; }).filter(Boolean).sort((a, b) => b.v - a.v);
-    box().innerHTML = `<h2>Lift progress</h2><select id="stEx">${names.map(n => `<option ${n === name ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>
-      <div class="chart">${A.lineChart(pts, { label: name, empty: 'One more session of this lift and the chart appears.' })}</div>
-      <p class="hint">${weighted ? 'Estimated 1-rep max (counts reps left in the tank)' : 'Total reps'} · ${h.length} session${h.length > 1 ? 's' : ''}${K.isStalled(K.historyFor(D.sessions, name)) ? ' · <span class="warn">stalled</span>' : ''}</p>
-      ${weighted && h.length > 1 ? `<div class="kv"><span>Change since first session</span><b>${K.bestOf(l.sets) >= K.bestOf(f.sets) ? '+' : ''}${A.W(K.bestOf(l.sets) - K.bestOf(f.sets))} ${U} (${((K.bestOf(l.sets) / K.bestOf(f.sets) - 1) * 100).toFixed(1)}%)</b></div>` : ''}
-      <button class="btn ghost sm" data-a="info" style="margin-top:6px">Details and how-to</button>
-      <h2>Personal records</h2>${prs.map(p => `<div class="kv"><span>${esc(p.n)} <span class="hint">${esc(p.date.slice(5))}</span></span><b>${A.W(p.s.w)}×${p.s.r} <span class="hint">(${A.W(p.v)})</span></b></div>`).join('') || '<p class="hint">Weighted lifts show up here.</p>'}`;
+    const best = weighted ? K.bestOf(l.sets) : 0, diff = weighted && h.length > 1 ? best - K.bestOf(f.sets) : null;
+    box().innerHTML = `<select id="stEx" aria-label="Exercise">${names.map(n => `<option ${n === name ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>
+      <p class="hint gap">${weighted ? 'Estimated one-rep max' : 'Total reps, last session'}</p>
+      <p class="figure">${weighted ? A.W(best) : l.sets.reduce((t, s) => t + s.r, 0)} <small>${weighted ? U : 'reps'}</small></p>
+      <p class="hint" style="margin-top:4px">${diff != null ? `${diff >= 0 ? '+' : '−'}${A.W(Math.abs(diff))} ${U} since ${esc(A.fmtDate(f.date))}, over ${h.length} sessions` : h.length + (h.length === 1 ? ' session' : ' sessions')}${K.isStalled(K.historyFor(D.sessions, name)) ? '. <span class="warn">Stalled</span>' : ''}</p>
+      <div class="chart" style="margin-top:20px">${A.lineChart(pts, { label: name, empty: 'One more session of this lift and the chart appears.' })}</div>
+      <button class="link" data-a="info">Every session and how to do it</button>
+      <h2>Records</h2>${prs.map(p => `<div class="kv"><span>${esc(p.n)}<br><span class="hint">${esc(A.fmtDate(p.date))}</span></span><b>${A.W(p.s.w)} × ${p.s.r}<br><span class="hint">about ${A.W(p.v)} for one</span></b></div>`).join('') || '<p class="empty">Weighted lifts show up here.</p>'}`;
   }
 
   function muscles() {
     const lib = A.lib(), ws = C.weekStart(A.today());
-    const weeks = [4, 3, 2, 1, 0].map(i => { const a = C.addDays(ws, -7 * i); return { label: i ? C.ymd(a).slice(5) : 'This wk', vol: K.muscleVolume(D.sessions, a, C.addDays(a, 6), lib) }; });
+    const weeks = [4, 3, 2, 1, 0].map(i => { const a = C.addDays(ws, -7 * i); return { label: i ? A.fmtDate(C.ymd(a)) : 'Now', vol: K.muscleVolume(D.sessions, a, C.addDays(a, 6), lib) }; });
     const all = [...new Set([...K.MAJOR, ...weeks.flatMap(w => Object.keys(w.vol))])].filter(m => K.MAJOR.includes(m) || weeks.some(w => (w.vol[m] || 0) >= 2));
-    const cell = n => `<span class="c ${n ? 'v-' + K.volBand(n) : 'v-none'}">${n ? Math.round(n * 2) / 2 : '·'}</span>`;
-    box().innerHTML = `<h2>Muscle heat map</h2><p class="hint">Hard sets per muscle per week. Main muscle counts 1, helper muscles ½ (research-based fractional counting).</p>
+    const half = n => Math.round(n * 2) / 2, now = weeks[4].vol, top = Math.max(20, ...all.map(m => now[m] || 0));
+    const cell = n => `<span class="c ${n ? 'v-' + K.volBand(n) : 'v-none'}">${n ? half(n) : '0'}</span>`;
+    box().innerHTML = `<h2 style="margin-top:8px">This week</h2><p class="hint" style="margin-bottom:8px">Hard sets per muscle. 10 to 20 is the productive range, shown in green.</p>
+      ${all.slice().sort((a, b) => (now[b] || 0) - (now[a] || 0)).map(m => { const n = now[m] || 0; return `<div class="bar"><span>${esc(cap(m))}</span><div class="meter"><i class="${K.volBand(n) === 'good' ? 'ok' : ''}" style="width:${n / top * 100}%"></i></div><span>${half(n)}</span></div>`; }).join('')}
+      <h2>Last 5 weeks</h2>
       <div class="heat"><span></span>${weeks.map(w => `<span class="hd">${esc(w.label)}</span>`).join('')}
-      ${all.map(m => `<span class="m">${esc(cap(m))}</span>${weeks.map(w => cell(w.vol[m] || 0)).join('')}`).join('')}</div>
-      <div class="row wrapgap" style="margin-top:10px;font-size:12px"><span class="c v-low" style="padding:2px 8px;border-radius:4px">&lt;6 low</span><span class="c v-building" style="padding:2px 8px;border-radius:4px">6–10 building</span><span class="c v-good" style="padding:2px 8px;border-radius:4px">10–20 productive</span><span class="c v-high" style="padding:2px 8px;border-radius:4px">20+ diminishing</span></div>
-      ${lib ? '' : '<p class="hint">Loading the library for muscle data…</p>'}`;
+      ${all.map(m => `<span>${esc(cap(m))}</span>${weeks.map(w => cell(w.vol[m] || 0)).join('')}`).join('')}</div>
+      <div class="key"><span><i class="v-low"></i>Under 6</span><span><i class="v-building"></i>6 to 10</span><span><i class="v-good"></i>10 to 20</span><span><i class="v-high"></i>Over 20, little extra gain</span></div>
+      <p class="hint gap">The main muscle counts as 1 set and helper muscles as half.${lib ? '' : ' Loading muscle data.'}</p>`;
   }
 
-  function review() {
-    const ws = C.addDays(C.weekStart(A.today()), -7 * reviewBack), r = K.weekSummary(D, ws, A.lib());
-    const prev = K.weekSummary(D, C.addDays(ws, -7), A.lib());
-    const delta = (a, b, f = x => Math.round(x)) => b ? ` <span class="hint">(${a - b >= 0 ? '+' : ''}${f(a - b)})</span>` : '';
-    const topM = Object.entries(r.volume).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([m, n]) => cap(m) + ' ' + Math.round(n));
-    const lowM = K.MAJOR.filter(m => (r.volume[m] || 0) < 10).map(cap);
-    box().innerHTML = `<div class="row between" style="margin-top:10px"><button class="btn ghost sm" data-a="wprev">‹</button><b>${esc(r.from.slice(5))} – ${esc(r.to.slice(5))}</b><button class="btn ghost sm" data-a="wnext" ${reviewBack ? '' : 'disabled'}>›</button></div>
-      <h2>Training</h2>
-      <div class="kv"><span>Days trained</span><b>${r.trainedDays}/7${delta(r.trainedDays, prev.trainedDays)}</b></div>
-      <div class="kv"><span>Workouts</span><b>${r.lifts}${delta(r.lifts, prev.lifts)}</b></div>
-      <div class="kv"><span>Working sets</span><b>${r.sets}${delta(r.sets, prev.sets)}</b></div>
-      <div class="kv"><span>Volume lifted</span><b>${Math.round(C.toUnit(r.tonnage, A.U())).toLocaleString()} ${A.U()}</b></div>
-      <div class="kv"><span>PRs</span><b>${r.prs}</b></div>
-      ${topM.length ? `<div class="kv"><span>Most trained</span><b>${esc(topM.join(', '))}</b></div>` : ''}
-      ${r.sets && lowM.length ? `<div class="kv"><span>Under 10 sets</span><b>${esc(lowM.join(', '))}</b></div>` : ''}
-      <h2>Cardio</h2>
-      <div class="kv"><span>Total</span><b>${(r.cardioMin / 60).toFixed(1)} h of ${(S.cardioGoal / 60).toFixed(1)}${delta(r.cardioMin / 60, prev.cardioMin / 60, x => x.toFixed(1))}</b></div>
-      ${Object.entries(r.byType).map(([t, o]) => `<div class="kv"><span>${esc(t)}</span><b>${o.n}× · ${Math.round(o.min)} min${o.km ? ' · ' + A.distText(t, o.km) : ''}</b></div>`).join('')}
-      <div class="kv"><span>Stretching</span><b>${r.stretchMin} min</b></div>
-      <h2>Body and fuel</h2>
-      <div class="kv"><span>Avg weight</span><b>${r.wNow ? A.W(r.wNow) + ' ' + A.U() : '–'}${r.wNow && r.wPrev ? ` <span class="hint">(${r.wNow - r.wPrev > 0 ? '+' : ''}${A.W(r.wNow - r.wPrev)})</span>` : ''}</b></div>
-      <div class="kv"><span>Avg calories</span><b>${r.kcal ? Math.round(r.kcal) : '–'}${r.foodDays ? ` <span class="hint">(${r.foodDays} days logged)</span>` : ''}</b></div>
-      <div class="kv"><span>Avg protein</span><b>${r.prot ? Math.round(r.prot) + ' g' : '–'}</b></div>
-      <div class="kv"><span>Avg sleep / energy</span><b>${r.sleep ? r.sleep.toFixed(1) + ' h' : '–'} / ${r.energy ? r.energy.toFixed(1) + '/5' : '–'}</b></div>`;
+  function week() {
+    const ws = C.addDays(C.weekStart(A.today()), -7 * reviewBack), r = K.weekSummary(D, ws, A.lib()), prev = K.weekSummary(D, C.addDays(ws, -7), A.lib());
+    const vs = (a, b, f = x => Math.round(x)) => b ? `<span class="hint">, ${f(b)} the week before</span>` : '';
+    const kv = (l, val) => `<div class="kv"><span>${l}</span><b>${val}</b></div>`;
+    const topM = Object.entries(r.volume).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([m, n]) => cap(m) + ' ' + Math.round(n)), lowM = K.MAJOR.filter(m => (r.volume[m] || 0) < 10);
+    const list = K.badges({ ...D, photoCount: D.photos.length }, S), h1 = x => x.toFixed(1);
+    const body = [r.wNow && kv('Average weight', `${A.BW(r.wNow)} ${A.U()}${r.wPrev ? `<span class="hint">, ${A.BW(r.wPrev)} the week before</span>` : ''}`), r.kcal && kv('Average calories', `${Math.round(r.kcal).toLocaleString()}<span class="hint">, ${r.foodDays} days logged</span>`), r.prot && kv('Average protein', Math.round(r.prot) + ' g'), r.sleep && kv('Average sleep', h1(r.sleep) + ' h'), r.energy && kv('Average energy', h1(r.energy) + ' of 5')].filter(Boolean).join('');
+    box().innerHTML = `<div class="row between"><button class="icon" data-a="wprev" aria-label="Previous week">${A.icon('left')}</button><b>${reviewBack ? esc(A.fmtDate(r.from)) + ' to ' + esc(A.fmtDate(r.to)) : 'This week'}</b><button class="icon" data-a="wnext" aria-label="Next week" ${reviewBack ? '' : 'disabled style="opacity:.3"'}>${A.icon('right')}</button></div>
+      <p class="hint gap">Days trained</p><p class="figure">${r.trainedDays} <small>of 7</small></p>
+      <h2>Lifting</h2>${kv('Workouts', r.lifts + vs(r.lifts, prev.lifts))}${kv('Working sets', r.sets + vs(r.sets, prev.sets))}${kv('Weight moved', Math.round(C.toUnit(r.tonnage, A.U())).toLocaleString() + ' ' + A.U())}${kv('New records', r.prs)}
+      ${topM.length ? kv('Most sets', esc(topM.join(', '))) : ''}${r.sets && lowM.length ? kv('Under 10 sets', esc(cap(lowM.join(', ')))) : ''}
+      <h2>Cardio and stretching</h2>${kv('Cardio', `${h1(r.cardioMin / 60)} of ${h1(S.cardioGoal / 60)} h${vs(r.cardioMin / 60, prev.cardioMin / 60, h1)}`)}
+      ${Object.entries(r.byType).map(([t, o]) => kv(esc(t), `${Math.round(o.min)} min${o.km ? `<span class="hint">, ${A.distText(t, o.km)}</span>` : ''}`)).join('')}${kv('Stretching', r.stretchMin + ' min')}
+      ${body ? `<h2>Body and food</h2>${body}` : ''}
+      <button class="li gap" data-a="badges" style="border-top:1px solid var(--line)"><span>Badges</span><span class="hint">${list.filter(b => b.got).length} of ${list.length}</span><span class="go">${A.icon('right')}</span></button>`;
   }
 
   function badges() {
-    const list = K.badges({ ...D, photoCount: D.photos.length }, S), got = list.filter(b => b.got).length;
-    box().innerHTML = `<h2>Badges · ${got}/${list.length}</h2><div class="badges">${list.map(b => `<div class="badge ${b.got ? 'got' : ''}"><span class="ic">${ICON[b.id] || '🏅'}</span><b>${esc(b.name)}</b>${esc(b.desc)}${b.got ? '' : `<div class="meter"><i style="width:${b.have / b.need * 100}%"></i></div><span class="hint">${Math.floor(b.have)}/${b.need}</span>`}</div>`).join('')}</div>`;
+    const list = K.badges({ ...D, photoCount: D.photos.length }, S), got = list.filter(b => b.got), next = list.filter(b => !b.got).sort((a, b) => b.have / b.need - a.have / a.need);
+    box().innerHTML = `<h2 style="margin-top:8px">Next up</h2>${next.map(b => `<div class="note"><div class="row between"><b>${esc(b.name)}</b><span class="hint">${Math.floor(b.have)} of ${b.need}</span></div><p class="hint" style="margin-bottom:8px">${esc(b.desc)}</p><div class="meter"><i style="width:${b.have / b.need * 100}%"></i></div></div>`).join('') || '<p class="empty">You have them all.</p>'}
+      ${got.length ? `<h2>Earned</h2><div class="list">${got.map(b => `<div class="li"><span><b>${esc(b.name)}</b><span class="hint">${esc(b.desc)}</span></span><span class="go good">${A.icon('check')}</span></div>`).join('')}</div>` : ''}`;
+  }
+
+  /* ---------- history: every entry, with delete ---------- */
+  let shown = 60, kind = 'all';
+  function history() {
+    const src = kind === 'weigh' ? [] : D.sessions.filter(s => kind === 'all' || s.kind === kind);
+    const rows = [...src.map(s => ({ ...s, _c: 'sessions' })), ...(kind === 'weigh' ? D.body.filter(b => b.w).map(b => ({ ...b, _c: 'body' })) : [])].sort((a, b) => a.date === b.date ? (b.ts || 0) - (a.ts || 0) : a.date < b.date ? 1 : -1);
+    const title = s => s._c === 'body' ? ['Weigh-in', A.BW(s.w) + ' ' + A.U()] : s.kind === 'lift' ? [s.name || s.tpl || 'Workout', (s.exercises || []).length + ' exercises'] : s.kind === 'cardio' ? [s.type, A.fmtDur(s.sec || s.min * 60) + (s.km ? ', ' + A.distText(s.type, s.km) : '')] : [s.routine || 'Stretch', s.min + ' min'];
+    const sec = s => s.sec || s.min * 60;
+    const det = s => s._c === 'body' ? '' : s.kind === 'lift' ? (s.exercises || []).map(e => `<div class="kv"><span>${esc(e.name)}</span><b>${e.sets.map(x => (x.warm ? 'warm ' : '') + (x.w ? A.W(x.w) + '×' : '') + x.r + (x.rir != null ? '@' + x.rir : '')).join(', ')}</b></div>`).join('') + (s.notes ? `<p class="hint gap">${esc(s.notes)}</p>` : '')
+      : s.kind === 'cardio' ? `<p class="hint">${[s.km && sec(s) ? A.paceText(s.type, sec(s), s.km) : '', s.hr ? s.hr + ' bpm average' : '', s.hrMax ? s.hrMax + ' bpm max' : '', s.effort, s.rpe ? 'effort ' + s.rpe + ' of 10' : '', s.elev ? Math.round(S.dist === 'mi' ? s.elev / 0.3048 : s.elev) + (S.dist === 'mi' ? ' ft' : ' m') + ' climb' : '', s.stroke, s.pool ? s.pool + ' m pool' : '', s.result ? { W: 'won', L: 'lost', D: 'hitting' }[s.result] : '', s.score, s.partner ? 'with ' + s.partner : '', s.notes].filter(Boolean).map(esc).join(', ')}</p>${(s.splits || []).map((x, i) => `<div class="kv"><span>Split ${i + 1}, ${A.distText(s.type, x.km)}</span><b>${A.fmtDur(x.sec)}</b></div>`).join('')}`
+        : `<p class="hint">${esc((s.items || []).map(i => i.name).join(', '))}</p>`;
+    box().innerHTML = `${A.chips('hist', [['all', 'Training'], ['lift', 'Lift'], ['cardio', 'Cardio'], ['stretch', 'Stretch'], ['weigh', 'Weigh-ins']], kind)}<div class="list gap">${rows.slice(0, shown).map(s => { const [a, b] = title(s); return `<details class="lib"><summary><span>${esc(a)}<br><span class="hint">${esc(b)}</span></span><span class="hint">${esc(A.fmtDate(s.date))}</span></summary><div class="libd">${det(s)}<button class="link warn" data-del="${esc(s.id)}" data-c="${s._c}">Delete</button></div></details>`; }).join('') || '<p class="empty">Nothing of this kind logged yet.</p>'}</div>
+      ${rows.length > shown ? '<button class="btn ghost wide" data-a="older">Show older</button>' : ''}`;
   }
 
   const v = $('v-stats');
   v.addEventListener('change', e => { if (e.target.id === 'stEx') { A.ls.set('statsEx', e.target.value); render(); } });
-  v.addEventListener('click', e => {
+  v.addEventListener('click', async e => {
     const b = e.target.closest('button'); if (!b) return;
-    const sg = b.closest('[data-seg]'); if (sg) { seg = b.dataset.sv; A.ls.set('statsSeg', seg); render(); return; }
+    const sg = b.closest('[data-seg]'); if (sg && sg.dataset.seg === 'statseg') { seg = b.dataset.sv; A.ls.set('statsSeg', seg); A.refresh(); return; }
+    if (b.dataset.del) { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Tap again to delete'; return; } await A.remove(b.dataset.c, b.dataset.del); render(); A.toast('Deleted'); return; }
+    const hf = b.closest('[data-chips=hist]'); if (hf) { kind = b.dataset.cv; shown = 60; render(); return; }
+    if (b.dataset.a === 'older') { shown += 60; render(); }
+    if (b.dataset.a === 'badges') { seg = 'badges'; A.refresh(); scrollTo(0, 0); }
     if (b.dataset.a === 'info') A.infoSheet($('stEx').value);
     if (b.dataset.a === 'wprev') { reviewBack++; render(); }
     if (b.dataset.a === 'wnext') { reviewBack = Math.max(0, reviewBack - 1); render(); }
   });
-  A.register('stats', { render });
+  A.register('stats', { render, head: () => ({ title: seg === 'badges' ? 'Badges' : 'Progress' }), show: o => { if (o) { reviewBack = o === 'lastweek' ? 1 : 0; seg = known(o) ? o : 'week'; } else if (seg === 'badges') seg = 'week'; } });
   A.onLib.push(() => { if (A.view() === 'stats') render(); });
 })();
