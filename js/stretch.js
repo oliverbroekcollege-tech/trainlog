@@ -16,14 +16,14 @@
 
   let editing = false;
   function render() {
-    const v = $('v-stretch'), done = sd.items.filter(i => i.done).length, changed = (S.stretchRoutines || {})[sd.routine] && C.STRETCH_ROUTINES[sd.routine];
+    const v = $('v-stretch'), left = sd.items.filter(i => !i.done), done = sd.items.filter(i => i.done).length, changed = (S.stretchRoutines || {})[sd.routine] && C.STRETCH_ROUTINES[sd.routine];
     const item = (it, i) => `<div class="st ${i === active ? 'on' : ''}" data-i="${i}">${editing
       ? `<div class="info"><b>${esc(it.name)}</b><div class="row"><button class="btn ghost sm" data-s="minus" aria-label="${esc(it.name)}, 15 seconds less">−15</button><span class="grow" style="text-align:center">${fmtSec(it.sec)}</span><button class="btn ghost sm" data-s="plus" aria-label="${esc(it.name)}, 15 seconds more">+15</button><button class="btn ghost sm" data-s="sides" aria-pressed="${!!it.sides}">${it.sides ? 'Each side' : 'Once'}</button><button class="icon" data-s="del" aria-label="Remove ${esc(it.name)}">${A.icon('close')}</button></div></div>`
       : `<button class="tick" data-s="done" aria-pressed="${it.done}" aria-label="${esc(it.name)} done">${A.icon('check')}</button><div class="info"><b>${esc(it.name)}</b><span class="hint">${fmtSec(it.sec)}${it.sides ? ' each side' : ''}</span></div><button class="icon" data-s="go" aria-label="Start ${esc(it.name)}">${A.icon('play')}</button>`}</div>`;
     v.innerHTML = `${A.trainNav()}
       <select id="sRoutine" aria-label="Routine">${routineNames().map(n => `<option ${n === sd.routine ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>
-      ${sd.items.length && done < sd.items.length ? `<button class="btn ${done ? 'ghost ' : ''}wide" data-a="runall">${done ? 'Continue' : 'Start'}, about ${Math.max(1, Math.round(C.stretchSeconds(sd.items.filter(i => !i.done)) / 60))} min</button>` : ''}
-      ${done ? `<button class="btn wide" data-a="finish">Finish, ${done} of ${sd.items.length} done</button>` : '<p class="hint" style="margin-top:8px">Holds run hands-free with a beep between each.</p>'}
+      ${sd.items.length ? `<div class="gap">${A.heroCard({ left: left.length ? 'Time left' : 'All done', right: `${done} of ${sd.items.length} done`, fig: left.length ? Math.max(1, Math.round(C.stretchSeconds(left) / 60)) : done, unit: left.length ? 'min' : 'stretches', body: `<div class="segs" aria-hidden="true">${sd.items.map((it, i) => `<i class="${it.done ? 'd' : i === active ? 'c' : ''}"></i>`).join('')}</div>
+        ${left.length ? `<button class="btn ${done ? 'ghost ' : ''}wide" data-a="runall">${done ? 'Continue' : 'Start'}</button>` : ''}${done ? `<button class="btn wide" data-a="finish">Finish and log</button>` : '<p class="hint" style="margin-top:12px">Holds run hands-free with a beep between each.</p>'}` })}</div>` : ''}
       <div class="list gap">${sd.items.map(item).join('') || '<p class="empty">This routine is empty. Add a stretch to begin.</p>'}</div>
       ${editing || !sd.items.length ? `<div class="row gap"><input id="sNew" list="stretchNames" placeholder="Stretch name" aria-label="Stretch name" class="grow"><button class="btn ghost" data-a="add">Add</button></div>
         <datalist id="stretchNames">${(A.lib() || []).filter(x => x.c === 'stretching').map(x => `<option value="${esc(x.n)}">`).join('')}</datalist>

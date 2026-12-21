@@ -32,8 +32,8 @@
     const z = K.hrZones(+S.age || 20, +S.maxHr || null, +S.restHr || null);
     const check = (k, l) => `<label class="check"><input type="checkbox" data-chk="${k}" ${S[k] ? 'checked' : ''}><span>${l}</span></label>`;
     box().innerHTML = `
-      <div class="li"><span>Weight</span>${A.seg('unit', [['lb', 'lb'], ['kg', 'kg']], S.unit, 'fit')}</div>
-      <div class="li"><span>Distance</span>${A.seg('dist', [['km', 'km'], ['mi', 'miles']], S.dist, 'fit')}</div>
+      <div class="list"><div class="li"><span>Weight</span>${A.seg('unit', [['lb', 'lb'], ['kg', 'kg']], S.unit, 'fit')}</div>
+      <div class="li"><span>Distance</span>${A.seg('dist', [['km', 'km'], ['mi', 'miles']], S.dist, 'fit')}</div></div>
       <h2>Goals</h2>
       <div class="grid2">${num('sGoalW', 'Goal weight (' + A.U() + ')', S.goalW ? A.W(S.goalW) : '', 0.5)}<div><label for="sGoalDate">Goal date</label><input id="sGoalDate" type="date" value="${esc(S.goalDate || '')}"></div>
         ${num('sGoalBf', 'Goal body fat %', S.goalBf, 0.5)}${num('sCardio', 'Cardio min per week', S.cardioGoal, 10)}

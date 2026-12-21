@@ -55,7 +55,8 @@
     v.innerHTML = `
       ${deload ? '<p class="hint">Deload week: half the sets, same weights, stop with 3 or more reps left.</p>' : ''}
       ${gymNeeded ? '<div class="card"><p>Hotel mode is on and some of these need a gym.</p><button class="btn ghost sm wide" data-a="hotelall">Swap them for hotel versions</button></div>' : ''}
-      ${draft.ex.map((e, i) => i === open ? exOpen(e, i, deload, lib) : exClosed(e, i, deload, lib)).join('') || '<p class="empty">Add the first exercise you\'re doing. Each one remembers its own history.</p>'}
+      ${draft.ex[open] ? exOpen(draft.ex[open], open, deload, lib) : ''}
+      ${draft.ex.length ? '<h2>Exercises</h2>' : ''}${draft.ex.map((e, i) => exClosed(e, i, deload, lib, i === open)).join('') || '<p class="empty">Add the first exercise you\'re doing. Each one remembers its own history.</p>'}
       <button class="btn ghost wide" data-a="add">Add exercise</button>
       <details class="more"><summary>Name, date and notes</summary>
         <label for="wName">Name</label><input id="wName" value="${esc(draft.name)}">
@@ -68,8 +69,10 @@
     const names = routineNames(), last = n => { const s = lastNamed(n); return s ? 'Last done ' + A.fmtDate(s.date) : 'Not done yet'; };
     const seen = new Set(names), past = D.sessions.filter(s => { const n = s.tpl || s.name || 'Workout'; return s.kind === 'lift' && (s.exercises || []).length && !seen.has(n) && seen.add(n); }).slice(0, 6);
     const row = (n, sub) => `<button class="li" data-routine="${esc(n)}"><span><b>${esc(n)}</b><span class="hint">${esc(sub)}</span></span><span class="go">${A.icon('right')}</span></button>`;
+    const nxt = K.nextWorkout(D.sessions), up = nxt && listFor(nxt.name);
     return `
-      <button class="btn wide" data-a="empty" style="margin-top:0">Start empty workout</button>
+      ${nxt ? A.heroCard({ left: 'Up next', right: up.length + ' exercises', body: `<strong class="big">${esc(nxt.name)}</strong><p class="hint">Last done ${esc(A.fmtDate(nxt.date))}</p><button class="btn wide" data-start="${esc(nxt.name)}">Start workout</button>` }) : ''}
+      <button class="btn ${nxt ? 'ghost ' : ''}wide" data-a="empty" style="margin-top:0">Start empty workout</button>
       <h2>Routines</h2>
       <div class="list">${names.map(n => row(n, listFor(n).length + ' exercises. ' + last(n))).join('') || '<p class="empty">Finish a workout and save it as a routine to see it here.</p>'}</div>
       ${S.hiddenRoutines.length ? '<button class="link" data-a="unhide">Show deleted starter routines</button>' : ''}
@@ -98,43 +101,63 @@
     });
   }
 
-  function exClosed(e, i, deload, lib) {
+  function exClosed(e, i, deload, lib, now) {
     const rows = work(e), done = rows.filter(r => r.done), rec = K.recommend(D.sessions, e, A.U(), { lib, deload });
     const sub = done.length ? `${done.length} of ${rows.length} sets: ${done.map(r => (+r.w ? r.w + '×' : '') + r.r).join(', ')}` : `${rec.sets} sets${rec.last ? ' of ' + targetText(rec, e) : ''}`;
-    return `<div class="ex" data-i="${i}"><button class="exrow ${isDone(e) ? 'done' : ''}" data-a="open" aria-expanded="false"><span><b>${esc(e.name)}</b><br><span class="hint">${esc(sub)}</span></span>${isDone(e) ? `<span class="go good">${A.icon('check')}</span>` : ''}</button></div>`;
+    return `<div class="ex" data-i="${i}"><button class="exrow ${isDone(e) ? 'done' : ''}" data-a="open" ${now ? 'aria-current="true"' : ''}><span><b>${esc(e.name)}</b><br><span class="hint">${esc(sub)}</span></span>${isDone(e) ? `<span class="go good">${A.icon('check')}</span>` : now ? '<span class="act">Now</span>' : ''}</button></div>`;
   }
   /** Weight to offer for a row: what you just lifted if you changed it, else the coach target. */
   const weightHint = (e, j, pw) => { const prev = e.rows.slice(0, j).filter(r => !r.warm && r.done && r.w !== '').pop(); return e.rows[j].warm ? '' : prev ? prev.w : pw; };
 
+  const clock = s => Math.floor(Math.abs(s) / 60) + ':' + String(Math.abs(s) % 60).padStart(2, '0');
+  function restRing() {
+    const t = A.timer(), ex = draft && draft.ex[openIdx()], plan = S.rest === 'auto' ? (ex ? K.restFor(ex, A.lib()) : 0) : +S.rest;
+    return A.ring(t ? t.left / t.len : 0, 52, 10, `<b class="${t && t.left < 0 ? 'over' : ''}">${t ? (t.left < 0 ? '+' : '') + clock(t.left) : clock(plan)}</b><span class="hint">rest</span>`);
+  }
+  /** Sizes the two big numbers to their digits, and steps the type down when both are long. */
+  function fitNow(box) {
+    const len = [...box.querySelectorAll('input')].map(x => { const n = Math.max(1, (x.value || x.placeholder).length); x.style.width = n + 'ch'; return n; });
+    box.classList.toggle('long', len[0] + len[1] > 5);
+  }
   function exOpen(e, i, deload, lib) {
     const rec = K.recommend(D.sessions, e, A.U(), { lib, deload }), d = K.describe(e, lib), so = sore();
-    const pw = rec.w ? A.W(rec.w) : '', best = K.bestE1rm(D.sessions, e.name, Date.now());
+    const pw = rec.w ? A.W(rec.w) : e.bw ? '0' : '', best = K.bestE1rm(D.sessions, e.name, Date.now());
     const hurt = d.m.filter(m => so[m]), unitLbl = e.time ? 'sec' : 'reps', cur = e.rows.findIndex(r => !r.done);
     const flags = [hurt.length ? cap(hurt.join(' and ')) + ' marked sore today.' : '', S.hotel && K.needsGym(e, lib, S.hotelDumbbells) ? 'Needs a gym.' : ''].filter(Boolean).join(' ');
-    let n = 0;
+    const rows = work(e), done = rows.filter(r => r.done), row = e.rows[cur], n = row && !row.warm ? rows.indexOf(row) : -1;
+    const prev = K.historyFor(D.sessions, e.name)[0], was = prev && (prev.sets[Math.max(0, n)] || prev.sets[prev.sets.length - 1]);
+    const max = r => (r.done && !r.warm && r.w !== '' && !e.time && K.e1rm(A.fromU(r.w), +r.r, r.rir)) || 0, now = Math.max(0, ...e.rows.map(max));
+    const input = (f, r, j, hint, label) => `<input type="number" inputmode="${f === 'w' ? 'decimal' : 'numeric'}" ${f === 'w' ? 'step="0.5"' : ''} min="0" aria-label="${label}" data-f="${f}" data-j="${j}" value="${esc(r[f])}" placeholder="${esc(hint)}">`;
+    const wHint = (r, j) => weightHint(e, j, pw), rHint = r => r.warm ? '' : rec.r, len = row ? [row.w || wHint(row, cur), row.r || rHint(row)].map(x => Math.max(1, String(x).length)) : [];
+    const setName = row ? row.warm ? 'Warm-up set' : `Set ${n + 1} of ${rows.length}` : `All ${rows.length} sets done`;
+    const gap = best && now ? C.toUnit(best - now, A.U()) : 0;
+    let k = 0;
+    const table = e.rows.map((r, j) => {
+      const lbl = r.warm ? 'Warm' : ++k, name = r.warm ? 'Warm-up set' : 'Set ' + k, pr = best && max(r) > best + 0.01;
+      if (j === cur) return '';
+      const num = r.done && !r.warm && !e.time ? `<button class="n" data-a="rir" data-j="${j}" aria-label="${name}, change reps left">${lbl}<small>${r.rir === '' || r.rir == null ? 'left?' : (+r.rir === 4 ? '4+' : r.rir) + ' left'}</small></button>` : `<span class="n">${lbl}</span>`;
+      return `${num}${input('w', r, j, wHint(r, j), name + ' weight')}${input('r', r, j, rHint(r), name + ' ' + unitLbl)}
+          <button class="tick" data-j="${j}" aria-pressed="${r.done}" aria-label="${name} done${pr ? ', new record' : ''}">${A.icon(pr ? 'star' : 'check')}</button>`;
+    }).join('');
     return `<div class="ex open" data-i="${i}">
-      <div class="exhead"><h2>${esc(e.name)}</h2><button class="icon" data-a="menu" aria-label="Options for ${esc(e.name)}">${A.icon('dots')}</button></div>
-      <p class="hint why">${esc(rec.why)}${rec.tip ? ' ' + esc(rec.tip) : ''}</p>
-      ${rec.last ? `<p class="hint">Last time, ${esc(A.fmtDate(rec.last.date))}: ${esc(rec.last.text.replace(/@\d+/g, ''))}</p>` : ''}
-      ${flags ? `<p class="hint" style="color:var(--gold)">${esc(flags)}</p>` : ''}
-      ${d.eq === 'barbell' ? `<div class="plates">${plateArt(curWeight(e, pw))}</div>` : ''}
-      <div class="sets"><span class="h">Set</span><span class="h">${e.bw ? 'Added ' + A.U() : A.U()}</span><span class="h">${cap(unitLbl)}</span><span></span>
-      ${e.rows.map((r, j) => {
-        const lbl = r.warm ? 'Warm' : ++n, name = r.warm ? 'Warm-up set' : 'Set ' + n;
-        const v = r.done && !r.warm && r.w !== '' ? K.e1rm(A.fromU(r.w), +r.r, r.rir) : null, pr = v && best && v > best + 0.01;
-        const num = r.done && !r.warm && !e.time ? `<button class="n" data-a="rir" data-j="${j}" aria-label="${name}, change reps left">${lbl}<small>${r.rir === '' || r.rir == null ? 'left?' : (+r.rir === 4 ? '4+' : r.rir) + ' left'}</small></button>` : `<span class="n">${lbl}</span>`;
-        return `${num}
-          <input type="number" inputmode="decimal" step="0.5" min="0" aria-label="${name} weight" data-f="w" data-j="${j}" value="${esc(r.w)}" placeholder="${esc(weightHint(e, j, pw))}">
-          <input type="number" inputmode="numeric" min="0" aria-label="${name} ${unitLbl}" data-f="r" data-j="${j}" value="${esc(r.r)}" placeholder="${esc(r.warm ? '' : rec.r)}">
-          <button class="tick ${j === cur ? 'cur' : ''}" data-j="${j}" aria-pressed="${r.done}" aria-label="${name} done${pr ? ', new record' : ''}">${A.icon(pr ? 'star' : 'check')}</button>`;
-      }).join('')}</div>
-      <button class="link" data-a="addset">Add set</button>
+      <div class="hero"><div class="exhead"><span>${setName}</span><span class="grow" style="text-align:right">${was ? 'Last time ' + (was.w ? A.W(was.w) + ' × ' : '') + was.r + (e.time ? ' s' : was.w ? '' : ' reps') : ''}</span><button class="icon" data-a="menu" aria-label="Options for ${esc(e.name)}">${A.icon('dots')}</button></div>
+        ${row ? `<div class="now-set ${len[0] + len[1] > 5 ? 'long' : ''}">${input('w', row, cur, wHint(row, cur), setName + ' weight').replace('<input', `<input style="width:${len[0]}ch"`)}<small>${A.U()}${e.bw ? ' added' : ''}</small><em aria-hidden="true">×</em>${input('r', row, cur, rHint(row), setName + ' ' + unitLbl).replace('<input', `<input style="width:${len[1]}ch"`)}${e.time ? '<small>sec</small>' : ''}</div>` : ''}
+        <div class="segs" aria-hidden="true">${rows.map(r => `<i class="${r.done ? 'd' : r === row ? 'c' : ''}"></i>`).join('')}</div>
+        ${row ? `<button class="btn wide" data-a="log" data-j="${cur}">Log set</button>` : '<button class="btn wide" data-a="addset">Add set</button>'}</div>
+      <p class="hint why">${esc(rec.why)}${rec.tip ? ' ' + esc(rec.tip) : ''}${rec.last ? ` Last time, ${esc(A.fmtDate(rec.last.date))}: ${esc(rec.last.text.replace(/@\d+/g, ''))}.` : ''}${flags ? ` <span style="color:var(--gold)">${esc(flags)}</span>` : ''}</p>
+      <div class="card" id="rest"><div class="rest"><div class="restring">${restRing()}</div><div class="grow">${best || now
+        ? `<p class="hint">Estimated max</p><p class="figure">${A.W(now || best)}<small>${A.U()}</small></p><div class="meter"><i style="width:${best ? Math.min(100, (now || best) / best * 100) : 100}%"></i></div><p class="hint">${!now ? 'Your best so far' : !best || gap < -0.01 ? 'New record' : gap < 0.05 ? 'Matches your best' : `${+gap.toFixed(1)} ${A.U()} under your best`}</p>`
+        : `<p class="hint">${done.length} of ${rows.length} sets done</p>`}</div></div>
+        <div class="three" id="restBtns" ${A.timer() ? '' : 'hidden'}><button class="btn ghost sm" data-timer="tMinus" aria-label="15 seconds less">−15</button><button class="btn ghost sm" data-timer="tPlus" aria-label="15 seconds more">+15</button><button class="btn ghost sm" data-timer="tStop">Skip</button></div></div>
+      ${d.eq === 'barbell' ? `<div class="card plates">${plateArt(curWeight(e, pw))}</div>` : ''}
+      <div class="card">${table ? `<div class="sets"><span class="h">Set</span><span class="h">${e.bw ? 'Added ' + A.U() : A.U()}</span><span class="h">${cap(unitLbl)}</span><span></span>${table}</div>` : ''}
+      ${row ? '<button class="link" data-a="addset">Add set</button>' : ''}</div>
     </div>`;
   }
 
   /* ---------- plates on the bar ---------- */
   // Standard gym colours: [fill, height, thickness].
-  const BLUE = '#1f5fae', RED = '#c8202f', YELLOW = '#e0ac1b', GREEN = '#2f8a4c', GREY = '#6b7276', STEEL = '#9aa1a5';
+  const BLUE = '#3f7bff', RED = '#d63a50', YELLOW = '#e6b422', GREEN = '#2fb57a', GREY = '#dfe5f3', STEEL = '#a9b4cc';
   const PLATE = {
     lb: { 45: [BLUE, 84, 18], 35: [YELLOW, 72, 16], 25: [GREEN, 60, 14], 10: [GREY, 44, 10], 5: [GREY, 34, 8], 2.5: [STEEL, 26, 6] },
     kg: { 25: [RED, 84, 18], 20: [BLUE, 84, 16], 15: [YELLOW, 72, 14], 10: [GREEN, 60, 12], 5: [GREY, 44, 9], 2.5: [GREY, 34, 7], 1.25: [STEEL, 26, 5] }
@@ -142,10 +165,10 @@
   const curWeight = (e, pw) => { const j = e.rows.findIndex(r => !r.done && !r.warm); const r = e.rows[j < 0 ? e.rows.length - 1 : j]; return +(r.w !== '' ? r.w : weightHint(e, e.rows.indexOf(r), pw)) || 0; };
   function plateArt(w, bar) {
     if (!w) return '';
-    const u = A.U(), p = K.plates(w, u, bar || undefined); if (p.under) return `<p class="hint">Lighter than the ${p.bar} ${u} bar</p>`;
+    const u = A.U(), p = K.plates(w, u, bar || undefined); if (p.under) return `<h2>On the bar</h2><p class="hint">Lighter than the ${p.bar} ${u} bar</p>`;
     const total = p.perSide.reduce((a, x) => a + PLATE[u][x][2] + 2, 0), k = Math.min(1, 200 / (total || 1)); let x = 92;
     const text = (p.perSide.length ? p.perSide.join(' + ') + ' per side' : 'Just the bar') + (p.exact ? '' : `, ${+p.left.toFixed(2)} ${u} short`);
-    return `<svg viewBox="0 0 320 88" role="img" aria-label="${esc(text)}"><rect x="0" y="41" width="86" height="6" fill="${STEEL}"/><rect x="82" y="34" width="8" height="20" rx="1" fill="${GREY}"/><rect x="90" y="39" width="230" height="10" rx="1" fill="${STEEL}"/>${p.perSide.map(q => { const [c, h, t] = PLATE[u][q], o = `<rect x="${x.toFixed(1)}" y="${44 - h / 2}" width="${(t * k).toFixed(1)}" height="${h}" rx="2.5" fill="${c}"/>`; x += (t + 2) * k; return o; }).join('')}</svg><p class="hint" style="margin-top:8px">${esc(text)}</p>`;
+    return `<div class="row between"><h2>On the bar</h2><span class="hint">${esc(text)}</span></div><svg viewBox="0 0 320 88" aria-hidden="true"><rect x="0" y="41" width="86" height="6" fill="${STEEL}"/><rect x="82" y="34" width="8" height="20" rx="1" fill="${GREY}"/><rect x="90" y="39" width="230" height="10" rx="1" fill="${STEEL}"/>${p.perSide.map(q => { const [c, h, t] = PLATE[u][q], o = `<rect x="${x.toFixed(1)}" y="${44 - h / 2}" width="${(t * k).toFixed(1)}" height="${h}" rx="3" fill="${c}"/>`; x += (t + 2) * k; return o; }).join('')}</svg>`;
   }
 
   function exerciseNames() {
@@ -179,11 +202,12 @@
   const v = $('v-lift');
   v.addEventListener('input', e => {
     const t = e.target;
-    if (t.id === 'wName') { draft.name = t.value; saveDraft(); $('topTitle').textContent = t.value || 'Workout'; return; }
+    if (t.id === 'wName') { draft.name = t.value; saveDraft(); $(draft.ex[openIdx()] ? 'topSub' : 'topTitle').textContent = head()[draft.ex[openIdx()] ? 'sub' : 'title']; return; }
     if (t.id === 'wNotes') { draft.notes = t.value; saveDraft(); return; }
     const f = t.dataset.f; if (!f) return;
     const card = t.closest('.ex'), ex = draft.ex[+card.dataset.i];
     ex.rows[+t.dataset.j][f] = t.value; saveDraft();
+    if (t.closest('.now-set')) fitNow(t.parentNode);
     const art = card.querySelector('.plates');
     if (f === 'w' && art) { const rec = K.recommend(D.sessions, ex, A.U(), { lib: A.lib(), deload: A.inDeload() }); art.innerHTML = plateArt(curWeight(ex, rec.w ? A.W(rec.w) : '')); }
   });
@@ -196,7 +220,7 @@
     draft.ex.push(mkEx(defFor(n))); draft.open = draft.ex.length - 1; changed(); showOpen();
   }
   const changed = () => { saveDraft(); A.refresh(); };
-  const showOpen = () => { const c = v.querySelector('.ex.open'); if (c) c.scrollIntoView({ block: 'nearest' }); };
+  const showOpen = () => scrollTo(0, 0);
   const askRir = (ex, j) => {
     const row = ex.rows[j], n = ex.rows.slice(0, j + 1).filter(r => !r.warm).length;
     A.ask(`${ex.name}, set ${n}: how many reps were left?`, [['0', '0'], ['1', '1'], ['2', '2'], ['3', '3'], ['4', '4+']], val => { row.rir = +val; saveDraft(); if (A.view() === 'lift') render(); });
@@ -204,6 +228,7 @@
   const move = (i, by) => { const j = i + by; if (j < 0 || j >= draft.ex.length) return; draft.ex.splice(j, 0, draft.ex.splice(i, 1)[0]); draft.open = j; changed(); showOpen(); };
   v.addEventListener('click', async e => {
     const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.start) { startByName(b.dataset.start); return; }
     if (b.dataset.routine) { routineSheet(b.dataset.routine); return; }
     const a = b.dataset.a;
     if (a === 'empty') { startWorkout('Workout', []); return; }
@@ -215,7 +240,8 @@
     if (a === 'hotelall') { hotelAll(); return; }
     const card = b.closest('.ex'); if (!card) return;
     const i = +card.dataset.i, ex = draft.ex[i];
-    if (b.classList.contains('tick')) { tick(card, i, +b.dataset.j); return; }
+    if (b.dataset.timer) { $(b.dataset.timer).click(); return; }
+    if (b.classList.contains('tick') || a === 'log') { tick(card, i, +b.dataset.j); return; }
     if (a === 'open') { draft.open = i; changed(); showOpen(); return; }
     if (a === 'menu') { menuSheet(i); return; }
     if (a === 'rir') { askRir(ex, +b.dataset.j); return; }
@@ -237,7 +263,7 @@
     } else A.ask(null);
     const moved = row.done && openIdx() !== i;
     changed();
-    if (moved) showOpen(); else { const t = v.querySelector(`.ex.open .tick[data-j="${j}"]`); if (t) t.focus({ preventScroll: true }); }
+    if (moved) showOpen(); else { const t = v.querySelector('.ex.open [data-a=log]') || v.querySelector(`.ex.open .tick[data-j="${j}"]`); if (t) t.focus({ preventScroll: true }); }
   }
   function endDraft() { draft = null; saveDraft(); A.stopTimer(); A.ask(null); }
 
@@ -410,7 +436,13 @@
   });
   function startWorkoutSilently() { draft = { active: true, name: 'Workout', date: A.todayStr(), notes: '', started: null, routine: null, ex: [] }; }
 
-  A.register('lift', { render, tab: 'train', head: () => { if (!active()) return { title: 'Train' }; const n = counts(); return { title: draft.name || 'Workout', sub: n.total ? `${n.done} of ${n.total} sets` : '', act: 'Finish', primary: true, on: finish }; } });
+  function head() {
+    if (!active()) return { title: 'Train' };
+    const n = counts(), i = openIdx(), ex = draft.ex[i], name = draft.name || 'Workout';
+    return { title: ex ? ex.name : name, sub: ex ? `${name}, exercise ${i + 1} of ${draft.ex.length}` : n.total ? `${n.done} of ${n.total} sets` : '', act: 'Finish', primary: true, on: finish };
+  }
+  A.register('lift', { render, tab: 'train', head });
+  A.onTick = () => { if ($('rest')) $('rest').querySelector('.restring').innerHTML = restRing(); const b = $('restBtns'); if (b) b.hidden = !A.timer(); };
   A.register('library', { render: () => { }, show: renderLibShell, transient: true, tab: 'train', head: () => ({ title: libFor === 'stretch' ? 'Stretches' : 'Exercises', act: 'Done', on: () => A.setView(libFor === 'stretch' ? 'stretch' : 'lift') }) });
   A.onUnitChange.push((from, to) => {
     if (!draft) return;

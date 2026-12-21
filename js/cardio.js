@@ -28,6 +28,7 @@
     const tot = weekMin(0), goal = +S.cardioGoal || 270;
     const extras = [f.effort, f.rpe ? 'effort ' + f.rpe : '', f.date && f.date !== A.todayStr() ? A.fmtDate(f.date) : ''].filter(Boolean).join(', ');
     v.innerHTML = `${A.trainNav()}
+      ${A.heroCard({ left: 'This week', right: `Goal ${goal} min`, fig: tot, unit: 'min', body: `<div class="meter"><i style="width:${Math.min(100, tot / goal * 100)}%"></i></div><p style="margin-top:8px">${tot >= goal ? 'Goal reached' : goal - tot + ' min to go'}</p>` })}
       ${A.chips('type', TYPES.map(x => [x, x]), t)}
       <div class="${hasDist(t) ? 'grid2' : ''}">
         <div><label for="cDur">Time (min or h:mm:ss)</label><input id="cDur" inputmode="text" placeholder="45" value="${esc(f.dur || '')}"></div>
@@ -49,9 +50,6 @@
         <label for="cNotes">Notes</label><textarea id="cNotes">${esc(f.notes || '')}</textarea></details>
       <button class="btn wide" data-a="save">Save ${esc(t === 'Other' ? 'session' : t.toLowerCase())}</button>
 
-      <h2>This week</h2>
-      <div class="row between" style="margin-bottom:8px"><span>${tot} of ${goal} min</span><span class="${tot >= goal ? 'good' : 'hint'}">${tot >= goal ? 'Goal reached' : goal - tot + ' to go'}</span></div>
-      <div class="meter"><i class="${tot >= goal ? 'ok' : ''}" style="width:${Math.min(100, tot / goal * 100)}%"></i></div>
       <h2>Recent</h2><div class="list">${D.sessions.filter(s => s.kind === 'cardio').slice(0, 5).map(row).join('') || '<p class="empty">Save a session and it shows up here.</p>'}</div>
       <button class="link" data-goto="stats" data-opt="cardio">Records, trends and heart-rate zones</button>`;
     live();
@@ -60,13 +58,13 @@
 
   /** Everything you look back on: shown under Progress. */
   A.cardioStats = el => {
-    const goal = +S.cardioGoal || 270, z = zones(), wk = [7, 6, 5, 4, 3, 2, 1, 0].map(i => ({ i, m: weekMin(i) })), max = Math.max(goal, ...wk.map(w => w.m));
+    const goal = +S.cardioGoal || 270, z = zones(), wk = [7, 6, 5, 4, 3, 2, 1, 0].map(i => ({ i, m: weekMin(i), l: i ? A.fmtDate(C.ymd(C.addDays(C.weekStart(A.today()), -7 * i))) : 'This week' }));
     const ws = C.ymd(C.weekStart(A.today())), by = {}; D.sessions.filter(s => s.kind === 'cardio' && s.date >= ws).forEach(s => by[s.type] = (by[s.type] || 0) + secOf(s) / 60);
-    el.innerHTML = `<h2 style="margin-top:8px">Trend</h2>${A.chips('ctrend', ['Run', 'Bike', 'Swim'].map(x => [x, x]), f.trend || 'Run')}<div class="chart" id="cTrend"></div>
-      <h2>Last 8 weeks</h2>${wk.map(w => `<div class="bar"><span class="hint">${w.i ? A.fmtDate(C.ymd(C.addDays(C.weekStart(A.today()), -7 * w.i))) : 'This week'}</span><div class="meter"><i class="${w.m >= goal ? 'ok' : ''}" style="width:${w.m / max * 100}%"></i></div><span>${w.m} min</span></div>`).join('')}
-      <p class="hint" style="margin-top:8px">Green weeks reached your ${goal} min goal.${Object.keys(by).length ? ' This week: ' + Object.entries(by).sort((a, b) => b[1] - a[1]).map(([k, m]) => esc(k) + ' ' + Math.round(m)).join(', ') + ' min.' : ''}</p>
-      <h2>Records</h2>${records()}
-      <h2>Heart-rate zones</h2>${z.map(x => `<div class="kv"><span>${esc(x.name.replace(/^Z/, 'Zone '))}</span><b>${x.lo}–${x.hi} bpm</b></div>`).join('')}
+    el.innerHTML = `<div class="card"><h2 style="margin-bottom:12px">Trend</h2>${A.chips('ctrend', ['Run', 'Bike', 'Swim'].map(x => [x, x]), f.trend || 'Run')}<div class="chart" id="cTrend"></div></div>
+      <div class="card"><div class="row between"><h2>Last 8 weeks</h2><span class="hint">minutes</span></div>${A.columns(wk.map(w => ({ l: w.l, v: w.m, t: w.m, now: !w.i, aria: `${w.i ? 'Week of ' + w.l : 'This week'}: ${w.m} minutes` })), goal)}
+      <p class="hint" style="margin-top:12px">${wk.filter(w => w.m >= goal).length} of 8 weeks reached your ${goal} min goal.${Object.keys(by).length ? ' This week: ' + Object.entries(by).sort((a, b) => b[1] - a[1]).map(([k, m]) => esc(k) + ' ' + Math.round(m)).join(', ') + ' min.' : ''}</p></div>
+      <h2>Records</h2><div class="list">${records()}</div>
+      <h2>Heart-rate zones</h2><div class="list">${z.map(x => `<div class="kv"><span>${esc(x.name.replace(/^Z/, 'Zone '))}</span><b>${x.lo}–${x.hi} bpm</b></div>`).join('')}</div>
       <p class="hint" style="margin-top:8px">Max ${S.maxHr ? S.maxHr + ', measured' : K.tanakaMax(+S.age || 20) + ', estimated from your age'}${S.restHr ? '. Resting ' + S.restHr : ''}. Change these in settings.</p>`;
     trend();
     el.onclick = e => { const b = e.target.closest('[data-chips=ctrend] button'); if (b) { f.trend = b.dataset.cv; saveF(); A.cardioStats(el); } };
@@ -85,7 +83,7 @@
       .forEach(([t, list]) => list.forEach(([label, min, cmp]) => { const s = best(t, min, cmp); if (s) out.push(`<div class="kv"><span>${label}</span><b>${distText(t, s.km)} at ${paceText(t, secOf(s), s.km)}<br><span class="hint">${esc(A.fmtDate(s.date))}</span></b></div>`); }));
     const padel = D.sessions.filter(s => s.kind === 'cardio' && s.type === 'Padel' && s.result);
     if (padel.length) out.push(`<div class="kv"><span>Padel record</span><b>${padel.filter(s => s.result === 'W').length} won, ${padel.filter(s => s.result === 'L').length} lost</b></div>`);
-    return out.join('') || '<p class="hint">Log runs, rides and swims with a distance and your records show up here.</p>';
+    return out.join('') || '<p class="empty">Log runs, rides and swims with a distance and your records show up here.</p>';
   }
   function trend() {
     const t = f.trend || 'Run', list = D.sessions.filter(s => s.kind === 'cardio' && s.type === t && s.km && secOf(s)).slice(0, 40).reverse();

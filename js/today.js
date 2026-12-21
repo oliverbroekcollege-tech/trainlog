@@ -16,19 +16,35 @@
     return n;
   }
 
-  const describe = s => s.kind === 'lift' ? [s.name || s.tpl || 'Workout', (s.exercises || []).length + ' exercises' + (s.mins ? ', ' + s.mins + ' min' : '')]
+  const describe = s => s.kind === 'lift' ? [s.name || s.tpl || 'Workout', (s.exercises || []).length + ((s.exercises || []).length === 1 ? ' exercise' : ' exercises') + (s.mins ? ', ' + s.mins + ' min' : '')]
     : s.kind === 'cardio' ? [s.type, A.fmtDur(s.sec || s.min * 60) + (s.km ? ', ' + A.distText(s.type, s.km) : '')] : [s.routine, s.min + ' min stretching'];
+
+  /** How the weight moved in one workout changed over its last sessions, or null without two to compare. */
+  function moved(name) {
+    const list = D.sessions.filter(s => s.kind === 'lift' && !s.deload && (s.tpl || s.name) === name).slice(0, 8).reverse()
+      .map(s => ({ x: A.fmtDate(s.date), b: (s.exercises || []).reduce((t, e) => t + e.sets.reduce((u, y) => u + (y.warm ? 0 : (y.w || 0) * y.r), 0), 0) })).filter(p => p.b > 0);
+    if (list.length < 2) return null;
+    const pct = Math.round((list[list.length - 1].b / list[0].b - 1) * 100);
+    return { list, pct, text: `${pct > 0 ? '+' : pct < 0 ? '−' : ''}${Math.abs(pct)}%`, since: list[0].x };
+  }
 
   /* ---------- the one next thing ---------- */
   function hero(todays) {
-    const draft = A.liftDraft(), nxt = K.nextWorkout(D.sessions), lifted = todays.some(s => s.kind === 'lift');
-    const others = `<div class="three">${draft || !nxt ? '' : '<button class="btn ghost sm" data-goto="lift">Other lift</button>'}<button class="btn ghost sm" data-goto="cardio">Cardio</button><button class="btn ghost sm" data-goto="stretch">Stretch</button></div>`;
-    const block = (over, name, sub, btn) => `<div class="next"><span class="hint">${esc(over)}</span><strong>${esc(name)}</strong>${sub ? `<p class="hint">${esc(sub)}</p>` : ''}${btn}${others}</div>`;
-    if (draft) return block('In progress', draft.name || 'Workout', `${draft.done} of ${draft.total} sets done`, '<button class="btn wide" data-goto="lift">Resume workout</button>');
-    if (lifted) return block('Done today', todays.filter(s => s.kind === 'lift').map(s => s.name || s.tpl || 'Workout').join(', '), nxt ? 'Up next: ' + nxt.name : '', '<div style="height:16px"></div>');
-    if (!nxt) return block('Ready when you are', D.sessions.length ? 'Pick a workout' : 'Log your first workout', 'Start empty or use a routine.', '<button class="btn wide" data-goto="lift">Choose a workout</button>');
-    const names = A.listFor(nxt.name).map(e => e.name), more = names.length - 3;
-    return block(nxt.days === 0 ? 'Up next' : `Up next, last done ${nxt.days === 1 ? 'yesterday' : nxt.days + ' days ago'}`, nxt.name, names.slice(0, 3).join(', ') + (more > 0 ? ` and ${more} more` : ''), `<button class="btn wide" data-start="${esc(nxt.name)}">Start workout</button>`);
+    const draft = A.liftDraft(), nxt = K.nextWorkout(D.sessions), lifted = todays.filter(s => s.kind === 'lift').map(s => s.name || s.tpl || 'Workout');
+    const act = (attr, ic, label, on) => `<button class="${on ? 'on' : ''}" ${attr}><i>${A.icon(ic)}</i>${label}</button>`;
+    let left, right = '', name, sub, first = act('data-goto="lift"', 'play', 'Lift', true);
+    if (draft) { left = 'In progress'; right = `${draft.done} of ${draft.total} sets`; name = draft.name || 'Workout'; sub = ''; first = act('data-goto="lift"', 'play', 'Resume', true); }
+    else if (lifted.length) { left = 'Done today'; name = lifted.join(', '); sub = nxt ? 'Up next: ' + nxt.name : ''; }
+    else if (!nxt) { left = 'Ready when you are'; name = D.sessions.length ? 'Pick a workout' : 'Log your first workout'; sub = 'Start empty or use a routine.'; }
+    else {
+      const names = A.listFor(nxt.name).map(e => e.name), more = names.length - 3;
+      left = nxt.days === 0 ? 'Up next' : `Up next, last done ${nxt.days === 1 ? 'yesterday' : nxt.days + ' days ago'}`; right = names.length + ' exercises'; name = nxt.name;
+      sub = names.slice(0, 3).join(', ') + (more > 0 ? ` and ${more} more` : ''); first = act(`data-start="${esc(nxt.name)}"`, 'play', 'Start', true);
+    }
+    const m = moved(draft ? draft.name : lifted.length ? lifted[0] : nxt ? nxt.name : '');
+    return A.heroCard({ left, right, body: `<strong class="big">${esc(name)}</strong>${sub ? `<p class="hint">${esc(sub)}</p>` : ''}
+      ${m ? `<p style="margin-top:8px"><span class="pill">${m.text}</span>weight moved since ${esc(m.since)}</p><div class="chart">${A.lineChart(m.list, { hero: true, bare: true, h: 104, label: 'Weight moved per workout', fmt: x => Math.round(C.toUnit(x, A.U())).toLocaleString() })}</div>` : ''}
+      <div class="acts">${first}${act('data-goto="cardio"', 'run', 'Cardio')}${act('data-goto="stretch"', 'stretch', 'Stretch')}${act('data-a="weigh"', 'scale', 'Weigh in')}</div>` });
   }
 
   /* ---------- coach notes, most important first ---------- */
@@ -59,10 +75,9 @@
     const v = $('v-today'), t = A.todayStr(), ws = C.weekStart(A.today()), we = C.addDays(ws, 6), lib = A.lib();
     const wk = D.sessions.filter(s => s.date >= C.ymd(ws) && s.date <= C.ymd(we)), todays = D.sessions.filter(s => s.date === t);
     const cardioMin = Math.round(wk.filter(s => s.kind === 'cardio').reduce((a, s) => a + K.cardioMin(s), 0)), lifts = wk.filter(s => s.kind === 'lift').length;
-    const days = [...Array(7)].map((_, i) => { const d = C.addDays(ws, i), y = C.ymd(d), on = wk.some(s => s.date === y); return `<span class="${on ? 'on' : ''} ${y === t ? 'now' : ''}" role="img" aria-label="${d.toLocaleDateString(undefined, { weekday: 'long' })}${on ? ', trained' : ''}">${d.toLocaleDateString(undefined, { weekday: 'narrow' })}<i></i></span>`; }).join('');
-
     const avg = C.avg7(D.body, A.today()), wToday = D.body.find(b => b.date === t && b.w);
-    const food = D.food.filter(f => f.date === t), kcal = Math.round(food.reduce((a, f) => a + (+f.kcal || 0), 0)), prot = Math.round(food.reduce((a, f) => a + (+f.p || 0), 0));
+    const food = D.food.filter(f => f.date === t), kcal = Math.round(food.reduce((a, f) => a + (+f.kcal || 0), 0)), prot = Math.round(food.reduce((a, f) => a + (+f.p || 0), 0)), bars = A.weekBars(ws);
+    const ring = (attr, ic, have, goal, unit, label) => { const left = Math.round(goal - have); return `<button ${attr}>${A.ring(goal ? have / goal : 0, 33, 6, A.icon(ic))}<b>${Math.abs(left).toLocaleString()}${unit} ${left < 0 ? 'over' : 'left'}</b><span class="hint">${label}</span></button>`; };
     const ck = checkin(), sore = Object.keys(ck.sore || {}).length;
     const ckText = [ck.sleepH ? ck.sleepH + ' h sleep' : '', ck.sleepQ ? 'quality ' + ck.sleepQ : '', ck.energy ? 'energy ' + ck.energy : '', sore ? sore + ' sore' : ''].filter(Boolean).join(', ');
     const row = (a, title, sub, act) => `<button class="li" data-a="${a}"><span><b>${title}</b><span class="hint">${esc(sub)}</span></span><span class="act">${act}</span></button>`;
@@ -71,17 +86,17 @@
     const n = notes(todays, ws, we, lib);
 
     v.innerHTML = `
-      <div class="week">${days}</div>
-      <p class="hint">${lifts} workout${lifts === 1 ? '' : 's'}, ${cardioMin} of ${esc(S.cardioGoal)} cardio min this week</p>
       ${hero(todays)}
+      <div class="card rings">${ring('data-a="food"', 'flame', kcal, A.kcalGoal(t), '', 'calories')}${ring('data-a="food"', 'egg', prot, +S.proteinGoal || 0, ' g', 'protein')}${ring('data-goto="cardio"', 'heart', cardioMin, +S.cardioGoal || 270, ' min', 'cardio')}</div>
+      <div class="card"><div class="row between"><h2>This week</h2><span class="hint">${lifts} workout${lifts === 1 ? '' : 's'}, ${bars.min} min</span></div>${bars.html}</div>
       <div class="list">
         ${row('weigh', 'Weight', wToday ? `${A.BW(wToday.w)} ${A.U()} today, ${A.BW(avg)} average` : avg ? `${A.BW(avg)} ${A.U()} average` : 'Not logged yet', wToday ? 'Change' : 'Weigh in')}
-        ${row('food', 'Food', `${kcal.toLocaleString()} of ${A.kcalGoal(t).toLocaleString()} kcal, ${prot} of ${S.proteinGoal} g protein`, 'Add')}
+        ${row('food', 'Food', food.length ? `${kcal.toLocaleString()} kcal, ${prot} g protein` : 'Nothing logged yet', 'Add')}
         ${row('checkin', 'Check-in', ckText || 'Sleep, energy and soreness', ckText ? 'Change' : 'Start')}
         ${nData > 5 && (sinceBackup === null || sinceBackup >= 7) ? row('backup', 'Backup', sinceBackup === null ? 'Not backed up yet' : `Last one ${sinceBackup} days ago`, 'Back up') : ''}
       </div>
       ${plan}
-      ${n.length ? `<h2>Coach</h2>${n[0]}${n.length > 1 ? `<details class="more" style="margin-top:0;border-top:0"><summary>${n.length - 1} more</summary>${n.slice(1).join('')}</details>` : ''}` : ''}
+      ${n.length ? `<h2>Coach</h2><div class="list">${n[0]}</div>${n.length > 1 ? `<details class="more"><summary>${n.length - 1} more</summary>${n.slice(1).join('')}</details>` : ''}` : ''}
       ${todays.length ? `<h2>Logged today</h2><div class="list">${todays.map(s => { const [a, b] = describe(s); return `<div class="li"><span><b>${esc(a)}</b><span class="hint">${esc(b)}</span></span></div>`; }).join('')}</div>` : ''}`;
   }
 
@@ -115,5 +130,5 @@
     if (a === 'backup') { await A.backup(); render(); }
   });
   const status = () => [A.isTravel(A.todayStr()) && 'Travel day', A.inDeload() && 'Deload week', S.hotel && 'Hotel mode'].filter(Boolean).join(', ');
-  A.register('today', { render, head: () => ({ title: A.today().toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' }), sub: status() }) });
+  A.register('today', { render, head: () => ({ title: 'Today', sub: [A.today().toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' }), status()].filter(Boolean).join(', ') }) });
 })();

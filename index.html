@@ -5,11 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Trainlog</title>
 <meta name="description" content="Offline workout log with a research-based coach: progressive overload targets, cardio pace and zones, food, body and progress tracking.">
-<meta name="theme-color" content="#f5f6f6" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#131516" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#0e2140">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Trainlog">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
@@ -17,7 +16,13 @@
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-<header class="top"><div class="wrap"><div class="grow"><h1 id="topTitle">Trainlog</h1><p class="hint" id="topSub"></p></div><div id="topAct"></div></div></header>
+<svg class="defs" aria-hidden="true"><defs>
+  <linearGradient id="gRing" x2="1" y2="1"><stop stop-color="#2b8cff"/><stop offset="1" stop-color="#7df0b4"/></linearGradient>
+  <linearGradient id="gLine" gradientUnits="userSpaceOnUse" x1="20" x2="320"><stop stop-color="#7df0b4"/><stop offset="1" stop-color="#2b8cff"/></linearGradient>
+  <linearGradient id="gArea" x2="0" y2="1"><stop stop-color="#2b8cff" stop-opacity=".55"/><stop offset="1" stop-color="#2b8cff" stop-opacity="0"/></linearGradient>
+  <linearGradient id="gWhite" x2="0" y2="1"><stop stop-color="#fff" stop-opacity=".34"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+</defs></svg>
+<header class="top"><div class="wrap"><div class="grow"><p class="hint" id="topSub"></p><h1 id="topTitle">Trainlog</h1></div><div id="topAct"></div></div></header>
 
 <main class="wrap" id="main">
   <section id="v-today" data-view></section>
@@ -44,16 +49,17 @@
 <div class="sheet" id="sheet" hidden><div class="sheet-body" id="sheetBody" role="dialog" aria-modal="true" tabindex="-1"></div></div>
 
 <nav class="tabs" aria-label="Main">
-  <button data-v="today">Today</button>
-  <button data-v="train">Train</button>
-  <button data-v="body">Body</button>
-  <button data-v="stats">Progress</button>
+  <button data-v="today"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 11 8-7 8 7v9h-5v-6H9v6H4Z"/></svg>Today</button>
+  <button data-v="train"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h18M6 8v8M18 8v8M9 6v12M15 6v12"/></svg>Train</button>
+  <button data-v="body"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="2"/><path d="M7 10h10M12 10v5m-3 6 3-6 3 6"/></svg>Body</button>
+  <button data-v="stats"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v16h16M8 16l4-5 3 3 5-7"/></svg>Progress</button>
 </nav>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="js/core.js"></script>
 <script src="js/coach.js"></script>
 <script src="js/app.js"></script>
+<script src="js/visuals.js"></script>
 <script src="js/lift.js"></script>
 <script src="js/cardio.js"></script>
 <script src="js/stretch.js"></script>

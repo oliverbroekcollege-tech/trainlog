@@ -19,10 +19,10 @@
   /* ---------- weight ---------- */
   function weight() {
     const a = C.avg7(D.body, A.today()), rate = C.weeklyRate(D.body, A.today()), U = A.U(), last = D.body.filter(b => b.w);
-    const lines = [];
+    const lines = []; let change = '';
     if (a != null) {
       const pct = rate != null ? rate / a * 100 : null;
-      if (rate != null) lines.push(`${signed(C.toUnit(rate, U))} ${U} vs last week`);
+      if (rate != null) change = `<p style="margin-top:4px"><span class="pill">${signed(C.toUnit(rate, U)) || '0.0'} ${U}</span>vs last week</p>`;
       if (S.goalW && S.goalDate) {
         const weeks = (C.parseYmd(S.goalDate) - A.today()) / (7 * 864e5), need = a - S.goalW;
         if (need <= 0) lines.push('<span class="good">At or below your goal weight</span>');
@@ -32,11 +32,15 @@
       else if (pct != null && pct > -0.25 && S.goalW && a > S.goalW) lines.push('Weight has barely moved. If that holds for 2 weeks, trim about 150 to 200 kcal a day.');
     }
     const tr = C.trend(D.body).slice(-60);
-    box().innerHTML = `${a != null ? `<p class="hint">7-day average</p><p class="figure">${A.BW(a)} <small>${U}</small></p>` : last.length ? `<p class="hint">Last weigh-in, ${esc(A.fmtDate(last[0].date))}</p><p class="figure">${A.BW(last[0].w)} <small>${U}</small></p>` : '<p class="empty">Weigh in each morning before food. Your 7-day average shows up here.</p>'}
-      ${lines.map(l => `<p class="hint" style="margin-top:4px">${l}</p>`).join('')}
-      <button class="btn wide" data-a="weigh" style="margin-top:20px">Weigh in</button>
-      ${last.length ? `<div class="chart" style="margin-top:28px">${A.lineChart(tr.map(t => ({ x: A.fmtDate(t.date), a: C.toUnit(t.w, U), b: C.toUnit(t.avg, U) })), { label: 'Weight, 7-day average', goal: S.goalW ? C.toUnit(S.goalW, U) : null, empty: 'One more weigh-in and the trend appears.' })}</div>
-      <p class="hint">The line is your 7-day average. Dots are single weigh-ins.</p>
+    const scan = D.dexa[0];
+    box().innerHTML = `${A.heroCard({
+      left: a != null || !last.length ? '7-day average' : 'Last weigh-in, ' + A.fmtDate(last[0].date), right: S.goalW ? `Goal ${A.W(S.goalW)} ${U}` : '', fig: a != null ? A.BW(a) : last.length ? A.BW(last[0].w) : '', unit: U,
+      body: `${last.length ? `${change}<div class="chart">${A.lineChart(tr.map(t => ({ x: A.fmtDate(t.date), a: C.toUnit(t.w, U), b: C.toUnit(t.avg, U) })), { hero: true, h: 150, label: 'Weight, 7-day average', goal: S.goalW ? C.toUnit(S.goalW, U) : null, empty: 'One more weigh-in and the trend appears.' })}</div>` : '<strong class="big">No weigh-ins yet</strong><p>Weigh in each morning before food.</p>'}<button class="btn wide" data-a="weigh">Weigh in</button>`
+    })}
+      ${lines.length ? `<div class="card">${lines.map((l, i) => `<p class="hint"${i ? ' style="margin-top:8px"' : ''}>${l}</p>`).join('')}</div>` : ''}
+      <div data-seg="bodyseg">${foodCard(A.todayStr(), '<button class="btn ghost wide" data-sv="food">Open food log</button>')}
+        ${scan ? `<div class="list"><button class="li" data-sv="dexa"><span><b>DEXA scan</b><span class="hint">${esc(A.fmtDate(scan.date))}</span></span><span class="figure" style="font-size:32px;line-height:40px">${esc(scan.bf)}<small>%</small></span></button></div>` : ''}</div>
+      ${last.length ? `
       <details class="more"><summary>Daily weigh-ins</summary>${last.slice(0, 30).map(b => `<div class="kv"><span>${esc(A.fmtDate(b.date))}</span><b>${A.BW(b.w)} ${U}</b></div>`).join('')}</details>` : ''}`;
   }
   A.weighSheet = () => {
@@ -60,19 +64,23 @@
     const m = new Map(); D.food.forEach(f => { const k = f.name.toLowerCase(); const o = m.get(k); if (!o) m.set(k, { ...f, n: 1 }); else o.n++; });
     return [...m.values()].sort((a, b) => b.n - a.n);
   }
+  /** Calories on the gauge and protein on a bar, for one day. */
+  function foodCard(d, end) {
+    const list = D.food.filter(f => f.date === d), sum = k => Math.round(list.reduce((a, x) => a + (+x[k] || 0), 0)), kcal = sum('kcal'), prot = sum('p'), goal = A.kcalGoal(d), pGoal = +S.proteinGoal || 0;
+    return `<div class="card"><div class="row between"><h2>Food</h2><span class="hint">${kcal.toLocaleString()} of ${goal.toLocaleString()} kcal</span></div>
+      ${A.gauge(goal ? kcal / goal : 0, Math.abs(goal - kcal).toLocaleString(), kcal > goal ? 'calories over' : 'calories left')}
+      <div class="row between" style="margin:16px 0 8px"><span class="hint">Protein</span><span><b>${prot}</b><span class="hint"> of ${pGoal} g</span></span></div><div class="meter"><i style="width:${pGoal ? Math.min(100, prot / pGoal * 100) : 0}%"></i></div>${end}</div>`;
+  }
   function food() {
     const d = foodDate || A.todayStr(), list = D.food.filter(f => f.date === d).sort((a, b) => a.ts - b.ts);
     const t = { kcal: 0, p: 0, c: 0, f: 0 }; list.forEach(x => { t.kcal += +x.kcal || 0; t.p += +x.p || 0; t.c += +x.c || 0; t.f += +x.f || 0; });
-    const type = dayType(d), kGoal = A.kcalGoal(d), pGoal = +S.proteinGoal || 0;
+    const type = dayType(d);
     const bw = C.avg7(D.body, A.today()) || (D.body.find(b => b.w) || {}).w, kg = bw ? bw / C.KG : null;
     const last7 = [...Array(7)].map((_, i) => C.ymd(C.addDays(A.today(), -i))).filter(x => D.food.some(f => f.date === x));
     const avg = k => last7.length ? last7.reduce((s, x) => s + D.food.filter(f => f.date === x).reduce((a, f) => a + (+f[k] || 0), 0), 0) / last7.length : null;
-    const line = (l, val, goal, unit, ok) => `<div class="row between" style="margin:16px 0 8px"><span>${l}</span><span><b>${Math.round(val).toLocaleString()}</b><span class="hint"> of ${goal.toLocaleString()} ${unit}</span></span></div><div class="meter"><i class="${ok ? 'ok' : ''}" style="width:${goal ? Math.min(100, val / goal * 100) : 0}%"></i></div>`;
     box().innerHTML = `
       <div class="row between"><button class="icon" data-a="prevd" aria-label="Previous day">${A.icon('left')}</button><b>${d === A.todayStr() ? 'Today' : esc(A.fmtDate(d))}</b><button class="icon" data-a="nextd" aria-label="Next day" ${d >= A.todayStr() ? 'disabled style="opacity:.3"' : ''}>${A.icon('right')}</button></div>
-      ${line('Calories', t.kcal, kGoal, 'kcal', t.kcal <= kGoal && t.kcal >= kGoal * 0.9)}${line('Protein', t.p, pGoal, 'g', pGoal && t.p >= pGoal * 0.95)}
-      ${t.c || t.f ? `<p class="hint" style="margin-top:12px">Carbs ${Math.round(t.c)} g, fat ${Math.round(t.f)} g</p>` : ''}
-      <button class="btn wide" data-a="addfood" style="margin-top:20px">Add food</button>
+      ${foodCard(d, `${t.c || t.f ? `<p class="hint" style="margin-top:12px">Carbs ${Math.round(t.c)} g, fat ${Math.round(t.f)} g</p>` : ''}<button class="btn wide" data-a="addfood" style="margin-top:16px">Add food</button>`)}
       <div class="list gap">${list.map(x => `<div class="li"><span><b>${esc(x.name)}</b><span class="hint">${Math.round(x.kcal || 0)} kcal, ${Math.round(x.p || 0)} g protein${x.c ? ', ' + Math.round(x.c) + ' g carbs' : ''}${x.f ? ', ' + Math.round(x.f) + ' g fat' : ''}</span></span><button class="icon" data-delf="${esc(x.id)}" aria-label="Remove ${esc(x.name)}">${A.icon('close')}</button></div>`).join('') || '<p class="empty">No food logged for this day.</p>'}</div>
       <details class="more"><summary><span>Targets and averages</span></summary>
         ${A.seg('daytype', [['train', 'Training day'], ['rest', 'Rest day']], type)}
@@ -113,11 +121,9 @@
     const pts = D.body.filter(b => b[key]).slice(0, 40).reverse().map(b => ({ x: A.fmtDate(b.date), b: b[key] }));
     const bfPts = D.body.filter(b => b.waist && b.neck).slice(0, 40).reverse().map(b => ({ x: A.fmtDate(b.date), b: K.navyBf(b.waist, b.neck, +S.heightIn) }));
     const have = MEAS.filter(([k]) => latest[k]);
-    box().innerHTML = `${bf ? `<p class="hint">Estimated body fat</p><p class="figure">${bf.toFixed(1)}<small>%</small></p><p class="hint" style="margin-top:4px">From waist, neck and height. It can be 3 to 4 points off a DEXA scan, so follow the trend.</p>` : '<p class="empty">Measure your waist and neck to get a body-fat estimate. Every 1 to 2 weeks is plenty.</p>'}
-      <button class="btn wide" data-a="tape" style="margin-top:20px">Add measurements</button>
-      ${bfPts.length > 1 ? `<h2>Body fat</h2><div class="chart">${A.lineChart(bfPts, { label: 'Body fat', goal: +S.goalBf || null, fmt: x => x.toFixed(1) })}</div>` : ''}
-      ${have.length ? `<h2>Trend</h2><select id="measKey" aria-label="Measurement">${MEAS.map(([k, l]) => `<option value="${k}" ${k === key ? 'selected' : ''}>${l}</option>`).join('')}</select><div class="chart">${A.lineChart(pts, { label: key, fmt: x => x.toFixed(1), empty: 'Two measurements and the chart appears.' })}</div>
-      <h2>Latest</h2>${have.map(([k, l]) => `<div class="kv"><span>${l}</span><b>${latest[k].v} in<span class="hint">, ${esc(A.fmtDate(latest[k].date))}</span></b></div>`).join('')}` : ''}`;
+    box().innerHTML = `${A.heroCard({ left: 'Estimated body fat', right: S.goalBf ? `Goal ${S.goalBf}%` : '', fig: bf ? bf.toFixed(1) : '', unit: '%', body: `${bf ? '' : '<strong class="big">Not measured yet</strong>'}<p class="hint">${bf ? 'From waist, neck and height. It can be 3 to 4 points off a DEXA scan, so follow the trend.' : 'Measure your waist and neck to get an estimate. Every 1 to 2 weeks is plenty.'}</p>${bfPts.length > 1 ? `<div class="chart">${A.lineChart(bfPts, { hero: true, h: 140, label: 'Body fat', goal: +S.goalBf || null, fmt: x => x.toFixed(1) })}</div>` : ''}<button class="btn wide" data-a="tape">Add measurements</button>` })}
+      ${have.length ? `<div class="card"><h2 style="margin-bottom:12px">Trend</h2><select id="measKey" aria-label="Measurement">${MEAS.map(([k, l]) => `<option value="${k}" ${k === key ? 'selected' : ''}>${l}</option>`).join('')}</select><div class="chart">${A.lineChart(pts, { label: key, fmt: x => x.toFixed(1), empty: 'Two measurements and the chart appears.' })}</div></div>
+      <h2>Latest</h2><div class="list">${have.map(([k, l]) => `<div class="kv"><span>${l}</span><b>${latest[k].v} in<span class="hint">, ${esc(A.fmtDate(latest[k].date))}</span></b></div>`).join('')}</div>` : ''}`;
   }
   function tapeSheet() {
     A.openSheet('Add measurements', `<p class="hint">In inches, relaxed, at the same time of day. Fill in any you like.</p><div class="grid2">${MEAS.map(([k, l]) => { const p = D.body.find(b => b[k]); return `<div><label for="m_${k}">${l}</label><input id="m_${k}" type="number" inputmode="decimal" step="0.1" min="0" placeholder="${p ? p[k] : ''}"></div>`; }).join('')}<div><label for="mDate">Date</label><input type="date" id="mDate" value="${A.todayStr()}"></div></div>
@@ -167,10 +173,8 @@
     const pts = list.slice().reverse().map(x => ({ x: A.fmtDate(x.date), b: +x.bf })), [a, b] = list;
     const change = (l, k, unit, f) => a[k] && b[k] ? `<div class="kv"><span>${l}</span><b>${signed(f ? C.toUnit(a[k] - b[k], U) : a[k] - b[k])} ${unit}</b></div>` : '';
     const facts = x => [['Total', x.w && W1(x.w) + ' ' + U], ['Lean mass', x.lean && W1(x.lean) + ' ' + U], ['Fat mass', x.fat && W1(x.fat) + ' ' + U], ['Visceral fat', x.vat && W1(x.vat, 2) + ' ' + U], ['Bone mass', x.bone && W1(x.bone) + ' ' + U], ['Resting metabolism', x.rmr && x.rmr + ' kcal'], ['Lean mass index', x.lmi], ['ALMI', x.almi && x.almi + ' kg/m²'], ['Bone density', x.bmd && x.bmd + ' g/cm²'], ['Arms fat', x.region && x.region.arms && x.region.arms + '%'], ['Trunk fat', x.region && x.region.trunk && x.region.trunk + '%'], ['Legs fat', x.region && x.region.legs && x.region.legs + '%'], ['Notes', x.notes]].filter(([, val]) => val).map(([l, val]) => `<div class="kv"><span>${l}</span><b>${esc(val)}</b></div>`).join('');
-    box().innerHTML = `${a ? `<p class="hint">Body fat, ${esc(A.fmtDate(a.date))}</p><p class="figure">${esc(a.bf)}<small>%</small></p>` : '<p class="empty">Add your last DEXA scan as a baseline. Every 8 to 10 weeks is enough.</p>'}
-      <button class="btn wide" data-a="scan" style="margin-top:20px">Add scan</button>
-      ${a && b ? `<h2>Since ${esc(A.fmtDate(b.date))}</h2>${change('Body fat', 'bf', 'points')}${change('Lean mass', 'lean', U, 1)}${change('Fat mass', 'fat', U, 1)}` : ''}
-      ${pts.length > 1 ? `<h2>Body fat</h2><div class="chart">${A.lineChart(pts, { label: 'DEXA body fat', goal: +S.goalBf || null, fmt: x => x.toFixed(1) })}</div>` : ''}
+    box().innerHTML = `${A.heroCard({ left: a ? 'Body fat, ' + A.fmtDate(a.date) : 'Body fat', right: S.goalBf ? `Goal ${S.goalBf}%` : '', fig: a ? a.bf : '', unit: '%', body: `${a ? '' : '<strong class="big">No scans yet</strong><p>Add your last DEXA scan as a baseline. Every 8 to 10 weeks is enough.</p>'}${pts.length > 1 ? `<div class="chart">${A.lineChart(pts, { hero: true, h: 140, label: 'DEXA body fat', goal: +S.goalBf || null, fmt: x => x.toFixed(1) })}</div>` : ''}<button class="btn wide" data-a="scan">Add scan</button>` })}
+      ${a && b ? `<h2>Since ${esc(A.fmtDate(b.date))}</h2><div class="list">${change('Body fat', 'bf', 'points')}${change('Lean mass', 'lean', U, 1)}${change('Fat mass', 'fat', U, 1)}</div>` : ''}
       ${list.length ? `<h2>Scans</h2>${list.map(x => `<details class="more"><summary><span>${esc(A.fmtDate(x.date))}</span><span class="hint">${esc(x.bf)}%</span></summary>${facts(x)}<button class="link warn" data-deld="${esc(x.id)}">Delete scan</button></details>`).join('')}` : ''}`;
   }
   function scanSheet() {
@@ -209,5 +213,5 @@
     if (a === 'clearsel') { sel = []; render(); }
     if (a === 'delph' && sure('Tap again to delete')) { await A.remove('photos', sel[0]); sel = []; render(); }
   });
-  A.register('body', { render, head: () => ({ title: 'Body' }), show: o => { if (o) { seg = o; A.ls.set('bodySeg', seg); } } });
+  A.register('body', { render, head: () => ({ title: 'Body', sub: A.today().toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' }) }), show: o => { if (o) { seg = o; A.ls.set('bodySeg', seg); } } });
 })();
