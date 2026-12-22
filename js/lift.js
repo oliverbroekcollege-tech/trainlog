@@ -48,6 +48,8 @@
   const active = () => !!(draft && draft.active);
   /** Drafts saved by older versions have no `open`, so fall back to the first unfinished exercise. */
   const openIdx = () => draft.open === undefined ? draft.ex.findIndex(e => !isDone(e)) : draft.open;
+  /** The unfinished exercise to offer after `i`: the next one below, else the first one skipped. -1 when none are left. */
+  const nextIdx = i => { const below = draft.ex.findIndex((x, k) => k > i && !isDone(x)); return below >= 0 ? below : draft.ex.findIndex((x, k) => k !== i && !isDone(x)); };
 
   function render() {
     const v = $('v-lift');
@@ -132,7 +134,7 @@
     const input = (f, r, j, hint, label) => `<input type="number" inputmode="${f === 'w' ? 'decimal' : 'numeric'}" ${f === 'w' ? 'step="0.5"' : ''} min="0" aria-label="${label}" data-f="${f}" data-j="${j}" value="${esc(r[f])}" placeholder="${esc(hint)}">`;
     const wHint = (r, j) => weightHint(e, j, pw), rHint = r => r.warm ? '' : rec.r, len = row ? [row.w || wHint(row, cur), row.r || rHint(row)].map(x => Math.max(1, String(x).length)) : [];
     const setName = row ? row.warm ? 'Warm-up set' : `Set ${n + 1} of ${rows.length}` : `All ${rows.length} sets done`;
-    const gap = best && now ? C.toUnit(best - now, A.U()) : 0;
+    const next = draft.ex[nextIdx(i)], gap = best && now ? C.toUnit(best - now, A.U()) : 0;
     let k = 0;
     const table = e.rows.map((r, j) => {
       const lbl = r.warm ? 'Warm' : ++k, name = r.warm ? 'Warm-up set' : 'Set ' + k, pr = best && max(r) > best + 0.01;
@@ -145,7 +147,7 @@
       <div class="hero"><div class="exhead"><span>${setName}</span><span class="grow" style="text-align:right">${was ? 'Last time ' + (was.w ? A.W(was.w) + ' × ' : '') + was.r + (e.time ? ' s' : was.w ? '' : ' reps') : ''}</span><button class="icon" data-a="menu" aria-label="Options for ${esc(e.name)}">${A.icon('dots')}</button></div>
         ${row ? `<div class="now-set ${len[0] + len[1] > 5 ? 'long' : ''}">${input('w', row, cur, wHint(row, cur), setName + ' weight').replace('<input', `<input style="width:${len[0]}ch"`)}<small>${A.U()}${e.bw ? ' added' : ''}</small><em aria-hidden="true">×</em>${input('r', row, cur, rHint(row), setName + ' ' + unitLbl).replace('<input', `<input style="width:${len[1]}ch"`)}${e.time ? '<small>sec</small>' : ''}</div>` : ''}
         <div class="segs" aria-hidden="true">${rows.map(r => `<i class="${r.done ? 'd' : r === row ? 'c' : ''}"></i>`).join('')}</div>
-        ${row ? `<button class="btn wide" data-a="log" data-j="${cur}">Log set</button>` : '<button class="btn wide" data-a="addset">Add set</button>'}</div>
+        ${row ? `<button class="btn wide" data-a="log" data-j="${cur}">Log set</button>` : `${next ? `<button class="btn wide" data-a="next">Next: ${esc(next.name)}</button>` : ''}<button class="btn ${next ? 'ghost ' : ''}wide" data-a="addset">Add set</button>`}</div>
       <p class="hint why">${esc(rec.why)}${rec.tip ? ' ' + esc(rec.tip) : ''}${rec.last ? ` Last time, ${esc(A.fmtDate(rec.last.date))}: ${esc(rec.last.text.replace(/@\d+/g, ''))}.` : ''}${flags ? ` <span style="color:var(--gold)">${esc(flags)}</span>` : ''}</p>
       <div class="card" id="rest"><div class="rest"><div class="restring">${restRing()}</div><div class="grow">${best || now
         ? `<p class="hint">Estimated max</p><p class="figure">${A.W(now || best)}<small>${A.U()}</small></p><div class="meter"><i style="width:${best ? Math.min(100, (now || best) / best * 100) : 100}%"></i></div><p class="hint">${!now ? 'Your best so far' : !best || gap < -0.01 ? 'New record' : gap < 0.05 ? 'Matches your best' : `${+gap.toFixed(1)} ${A.U()} under your best`}</p>`
@@ -245,13 +247,13 @@
     const i = +card.dataset.i, ex = draft.ex[i];
     if (b.dataset.timer) { $(b.dataset.timer).click(); return; }
     if (b.classList.contains('tick') || a === 'log') { tick(card, i, +b.dataset.j); return; }
-    if (a === 'open') { draft.open = i; changed(); showOpen(); return; }
+    if (a === 'open' || a === 'next') { draft.open = a === 'next' ? nextIdx(i) : i; changed(); showOpen(); return; }
     if (a === 'menu') { menuSheet(i); return; }
     if (a === 'rir') { askRir(ex, +b.dataset.j); return; }
     if (a === 'addset') { const l = work(ex).pop(); ex.rows.push({ w: l ? l.w : '', r: '', rir: '', done: false }); changed(); }
   });
 
-  /** Mark a set done or not. Empty fields take the suggested numbers; the last set opens the next exercise. */
+  /** Mark a set done or not. Empty fields take the suggested numbers; the exercise stays open, since you may do more sets than planned. */
   function tick(card, i, j) {
     const ex = draft.ex[i], row = ex.rows[j]; row.done = !row.done;
     if (row.done) {
@@ -262,11 +264,9 @@
         if (more && sec > 0) A.startTimer(sec, 'Rest'); else A.stopTimer();
         if (!ex.time) askRir(ex, j);
       }
-      if (isDone(ex)) { const next = draft.ex.findIndex((x, k) => k > i && !isDone(x)); draft.open = next >= 0 ? next : draft.ex.findIndex(x => !isDone(x)); }
     } else A.ask(null);
-    const moved = row.done && openIdx() !== i;
-    changed();
-    if (moved) showOpen(); else { const t = v.querySelector('.ex.open [data-a=log]') || v.querySelector(`.ex.open .tick[data-j="${j}"]`); if (t) t.focus({ preventScroll: true }); }
+    draft.open = i; changed();
+    const t = v.querySelector('.ex.open [data-a=log]') || v.querySelector(`.ex.open .tick[data-j="${j}"]`); if (t) t.focus({ preventScroll: true });
   }
   function endDraft() { draft = null; saveDraft(); A.stopTimer(); A.ask(null); }
 
