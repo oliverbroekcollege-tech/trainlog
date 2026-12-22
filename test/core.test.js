@@ -58,3 +58,15 @@ test('stretch sessions count for the day and round-trip through CSV', () => {
   const back = C.fromCsv(C.toCsv(s, [])); assert.equal(back.sessions[0].kind, 'stretch'); assert.equal(back.sessions[0].items.length, 2);
   assert.equal(C.stretchSeconds(C.STRETCH_ROUTINES['Post-run']), 300);
 });
+
+test('leg days use no squats or deadlifts', () => {
+  const names = ['Lower A', 'Lower B'].flatMap(t => C.TEMPLATES[t].map(e => e.name));
+  assert.ok(!names.some(n => /squat|deadlift/i.test(n) && !/split/i.test(n)), names.join(', '));
+  assert.equal(C.TEMPLATES['Lower A'][0].name, 'Leg press');
+});
+
+test('parseHealth reads the Shortcut text', () => {
+  assert.deepEqual(C.parseHealth('TRAINLOG-HEALTH date=2026-12-22 steps=10,234 active=650.4 resting=2,089', 'x'), [{ date: '2026-12-22', steps: 10234, active: 650, resting: 2089 }]);
+  assert.equal(C.parseHealth('TRAINLOG-HEALTH steps=500', '2026-01-02')[0].date, '2026-01-02');
+  assert.deepEqual(C.parseHealth('random clipboard', 'x'), []);
+});

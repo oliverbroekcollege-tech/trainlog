@@ -19,9 +19,9 @@
   // big: heavy lower-body lift, gets the bigger jump. bw: bodyweight, weight field means added load.
   const E = (name, sets, lo, hi, o = {}) => ({ name, sets, lo, hi, ...o });
   const TEMPLATES = {
-    'Lower A': [E('Back squat', 3, 5, 8, { big: 1 }), E('Romanian deadlift', 3, 8, 10, { big: 1 }), E('Walking lunge', 3, 10, 12), E('Leg extension', 2, 12, 15), E('Standing calf raise', 4, 10, 15)],
+    'Lower A': [E('Leg press', 3, 10, 12, { big: 1 }), E('Hamstring curl', 3, 10, 15), E('Walking lunge', 3, 10, 12), E('Leg extension', 3, 12, 15), E('Seated calf raise', 4, 10, 15)],
     'Upper A': [E('Bench press', 4, 6, 8), E('Barbell row', 4, 8, 10), E('Overhead press', 3, 6, 10), E('Lat pulldown', 3, 10, 12), E('Triceps pushdown', 3, 10, 15)],
-    'Lower B': [E('Deadlift', 3, 4, 6, { big: 1 }), E('Leg press', 3, 10, 12, { big: 1 }), E('Hamstring curl', 3, 10, 15), E('Bulgarian split squat', 2, 8, 12), E('Hanging leg raise', 3, 10, 15, { bw: 1 })],
+    'Lower B': [E('Hip thrust', 3, 8, 12, { big: 1 }), E('Leg press', 3, 10, 12, { big: 1 }), E('Hamstring curl', 3, 10, 15), E('Bulgarian split squat', 2, 8, 12), E('Hanging leg raise', 3, 10, 15, { bw: 1 })],
     'Upper B': [E('Pull-up', 4, 6, 10, { bw: 1 }), E('Incline dumbbell press', 4, 8, 10), E('Seated cable row', 3, 10, 12), E('Lateral raise', 4, 12, 20), E('Biceps curl', 3, 10, 12)],
     'Friday pump': [E('Dumbbell curl', 3, 10, 15), E('Overhead triceps extension', 3, 10, 15), E('Lateral raise', 3, 15, 20), E('Face pull', 3, 15, 20), E('Push-up', 2, 15, 30, { bw: 1 })],
     'Core': [E('Hanging knee raise', 3, 10, 15, { bw: 1 }), E('Ab wheel rollout', 3, 8, 12, { bw: 1 }), E('Pallof press', 3, 10, 12), E('Side plank', 2, 30, 60, { bw: 1, time: 1 }), E('Dead bug', 3, 8, 12, { bw: 1 }), E('Suitcase carry', 3, 30, 45, { time: 1 })],
@@ -238,6 +238,22 @@
     return { sessions: [...lifts.values(), ...sessions], body };
   }
 
-  const Core = { KG, ymd, parseYmd, addDays, weekStart, round, toUnit, fromUnit, fmtW, TEMPLATES, STRETCH_ROUTINES, stretchSeconds, CTYPES, CKINDS, WEEK, planFor, dayIdx, e1rm, increment, historyFor, bestE1rm, target, avg7, weeklyRate, trend, cardioMinutes, dayStatus, missedRun, streak, toCsv, parseCsv, fromCsv };
+  /**
+   * Reads what the "Trainlog Daily" Shortcut copies: TRAINLOG-HEALTH then date, steps,
+   * active and resting kcal as key=value or JSON. Tolerates "10,234" and "650.4 kcal".
+   * Several days can be sent one per line. Returns [{date, steps, active, resting}].
+   */
+  function parseHealth(text, today) {
+    if (!text || !/TRAINLOG-HEALTH/i.test(text)) return [];
+    return String(text).split(/TRAINLOG-HEALTH/i).slice(1).map(chunk => {
+      const get = k => { const m = chunk.match(new RegExp('"?' + k + '"?\\s*[:=]\\s*"?([0-9][0-9.,\\s]*)', 'i')); if (!m) return null; const n = parseFloat(m[1].replace(/[,\s]/g, '')); return isFinite(n) ? Math.round(n) : null; };
+      const dm = chunk.match(/(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/);
+      const date = dm ? `${dm[1]}-${dm[2].padStart(2, '0')}-${dm[3].padStart(2, '0')}` : (today || ymd(new Date()));
+      const r = { date, steps: get('steps'), active: get('active'), resting: get('resting') };
+      return r.steps === null && r.active === null && r.resting === null ? null : r;
+    }).filter(Boolean);
+  }
+
+  const Core = { parseHealth, KG, ymd, parseYmd, addDays, weekStart, round, toUnit, fromUnit, fmtW, TEMPLATES, STRETCH_ROUTINES, stretchSeconds, CTYPES, CKINDS, WEEK, planFor, dayIdx, e1rm, increment, historyFor, bestE1rm, target, avg7, weeklyRate, trend, cardioMinutes, dayStatus, missedRun, streak, toCsv, parseCsv, fromCsv };
   if (typeof module !== 'undefined' && module.exports) module.exports = Core; else root.Core = Core;
 })(typeof self !== 'undefined' ? self : this);

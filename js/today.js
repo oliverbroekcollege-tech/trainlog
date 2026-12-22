@@ -64,7 +64,7 @@
     const vol = K.muscleVolume(D.sessions, ws, we, lib), dayN = (dow + 6) % 7;
     const low = K.MAJOR.filter(m => (vol[m] || 0) < (dayN >= 3 ? 10 : 4)).sort((a, b) => (vol[a] || 0) - (vol[b] || 0)).slice(0, 3);
     if (D.sessions.some(s => s.kind === 'lift') && low.length && dayN >= 2) {
-      const sug = m => lib ? K.alternatives(lib, { name: '_', m: [m], s: [], k: 'compound' }, { hotel: S.hotel, dumbbells: S.hotelDumbbells, n: 2 }).map(x => x.n) : [];
+      const sug = m => lib ? K.alternatives(lib, { name: '_', m: [m], s: [], k: 'compound' }, { hotel: S.hotel, dumbbells: S.hotelDumbbells, n: 2, avoid: S.avoid }).map(x => x.n) : [];
       note('Low this week: ' + low.join(', '), `${low.map(m => `${cap(m)} ${Math.round((vol[m] || 0) * 2) / 2}`).join(', ')} sets so far. Aim for 10 to 20 each.`, `<div class="chips">${[...new Set(low.flatMap(sug))].slice(0, 3).map(n => `<button data-addex="${esc(n)}">Add ${esc(n)}</button>`).join('')}</div>`);
     }
     if (dl.stalled.length && !dl.suggest) note('Stalled: ' + dl.stalled.slice(0, 3).join(', '), 'No progress in 3 sessions. Open the exercise in a workout to swap it.');
@@ -92,6 +92,7 @@
       <div class="list">
         ${row('weigh', 'Weight', wToday ? `${A.BW(wToday.w)} ${A.U()} today, ${A.BW(avg)} average` : avg ? `${A.BW(avg)} ${A.U()} average` : 'Not logged yet', wToday ? 'Change' : 'Weigh in')}
         ${row('food', 'Food', food.length ? `${kcal.toLocaleString()} kcal, ${prot} g protein` : 'Nothing logged yet', 'Add')}
+        ${row('health', 'Steps and calories burned', ck.steps != null || ck.active != null ? [ck.steps != null ? `${ck.steps.toLocaleString()} of ${(+S.stepGoal || 10000).toLocaleString()} steps` : '', ck.active != null ? `${((ck.active || 0) + (ck.resting || 0)).toLocaleString()} kcal burned (${ck.active.toLocaleString()} active)` : ''].filter(Boolean).join(', ') : 'Run the Trainlog Daily Shortcut, then tap Pull', 'Pull')}
         ${row('checkin', 'Check-in', ckText || 'Sleep, energy and soreness', ckText ? 'Change' : 'Start')}
         ${nData > 5 && (sinceBackup === null || sinceBackup >= 7) ? row('backup', 'Backup', sinceBackup === null ? 'Not backed up yet' : `Last one ${sinceBackup} days ago`, 'Back up') : ''}
       </div>
@@ -126,9 +127,38 @@
     if (a === 'weigh') A.weighSheet();
     if (a === 'food') A.foodSheet(A.todayStr());
     if (a === 'checkin') checkinSheet();
+    if (a === 'health') A.pullHealth();
     if (a === 'deload') { A.startDeload(); return; }
     if (a === 'backup') { await A.backup(); render(); }
   });
+  /* ---------- Apple Health in: steps and calories burned, via the clipboard ---------- */
+  async function saveHealth(days) {
+    for (const h of days) {
+      const c = { ...(D.checkins.find(x => x.date === h.date) || { id: h.date, date: h.date, sore: {} }) };
+      ['steps', 'active', 'resting'].forEach(k => { if (h[k] !== null) c[k] = h[k]; });
+      c.healthTs = Date.now(); await saveCheckin(c);
+    }
+    A.toast(days.length === 1 ? `Got ${days[0].steps != null ? days[0].steps.toLocaleString() + ' steps' : 'calories burned'}` : `Got ${days.length} days from Health`);
+    A.renderView();
+  }
+  function pasteSheet() {
+    A.openSheet('Pull from Apple Health', `<p class="hint">Run the <b>Trainlog Daily</b> Shortcut, come back, then tap Paste. If iOS shows a small Paste bubble, tap it.</p>
+      <button class="btn wide" data-a="clip" style="margin:12px 0">Paste from Shortcut</button>
+      <label for="hPaste">Or paste it here by hand</label><textarea id="hPaste" rows="3" placeholder="TRAINLOG-HEALTH date=… steps=… active=… resting=…"></textarea>
+      <button class="btn ghost wide" data-a="hsave" style="margin-top:8px">Save</button>
+      <details class="more"><summary>Type today's numbers instead</summary><div class="grid2"><div><label for="hSteps">Steps</label><input id="hSteps" type="number" inputmode="numeric"></div><div><label for="hAct">Active kcal</label><input id="hAct" type="number" inputmode="numeric"></div><div><label for="hRest">Resting kcal</label><input id="hRest" type="number" inputmode="numeric"></div></div><button class="btn ghost wide" data-a="hman" style="margin-top:8px">Save today</button></details>
+      <p class="hint" style="margin-top:12px">Setup steps are under Settings, Reminders, Apple Health.</p>`, async ev => {
+      const b = ev.target.closest('button'); if (!b) return;
+      if (b.dataset.a === 'clip') { try { const t = await navigator.clipboard.readText(), d = C.parseHealth(t, A.todayStr()); if (d.length) { A.closeSheet(); await saveHealth(d); } else A.toast('No Trainlog numbers on the clipboard. Run the Shortcut first.'); } catch (e) { A.toast('Paste was blocked. Long-press the box and paste.'); } }
+      if (b.dataset.a === 'hsave') { const d = C.parseHealth($('hPaste').value, A.todayStr()); if (d.length) { A.closeSheet(); await saveHealth(d); } else A.toast('That text has no TRAINLOG-HEALTH numbers'); }
+      if (b.dataset.a === 'hman') { const n = id => $(id).value === '' ? null : Math.round(+$(id).value); const d = { date: A.todayStr(), steps: n('hSteps'), active: n('hAct'), resting: n('hRest') }; if (d.steps === null && d.active === null && d.resting === null) return; A.closeSheet(); await saveHealth([d]); }
+    });
+  }
+  A.pullHealth = async () => {
+    // One tap: read the clipboard straight away; fall back to the sheet if it's empty or blocked.
+    try { const d = C.parseHealth(await navigator.clipboard.readText(), A.todayStr()); if (d.length) { await saveHealth(d); return; } } catch (e) { /* ask below */ }
+    pasteSheet();
+  };
   const status = () => [A.isTravel(A.todayStr()) && 'Travel day', A.inDeload() && 'Deload week', S.hotel && 'Hotel mode'].filter(Boolean).join(', ');
   A.register('today', { render, head: () => ({ title: 'Today', sub: [A.today().toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' }), status()].filter(Boolean).join(', ') }) });
 })();

@@ -76,3 +76,12 @@ test('badges count', () => {
   const b = K.badges({ sessions: [lift('2026-12-01', [S(185, 8)])], body: [], food: [] }, {});
   assert.ok(b.find(x => x.id === 'first').got); assert.ok(!b.find(x => x.id === 'w10').got);
 });
+
+test('avoid list covers squat and deadlift variations but keeps leg-friendly swaps', () => {
+  const av = ['Back squat', 'Romanian deadlift', 'Deadlift'];
+  for (const n of ['Back squat', 'Barbell Squat', 'Front Barbell Squat', 'Sumo Deadlift', 'Trap Bar Deadlift', 'Romanian Deadlift', 'Stiff-Legged Barbell Deadlift', 'Good Morning']) assert.ok(K.isAvoided({ n, e: 'barbell' }, av), n);
+  for (const n of ['Leg Press', 'Barbell Hip Thrust', 'Bulgarian split squat', 'Goblet Squat', 'Hamstring curl', 'Leg extension']) assert.ok(!K.isAvoided({ n, e: 'machine' }, av), n);
+  const lib = [{ n: 'Barbell Squat', e: 'barbell', m: ['quadriceps'], s: [], k: 'compound', c: 'strength' }, { n: 'Leg Press', e: 'machine', m: ['quadriceps'], s: [], k: 'compound', c: 'strength' }];
+  const alts = K.alternatives(lib, { name: 'Walking lunge', m: ['quadriceps'], s: [], k: 'compound' }, { n: 5, avoid: av }).map(x => x.n);
+  assert.ok(alts.includes('Leg Press') && !alts.includes('Barbell Squat'));
+});

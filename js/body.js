@@ -69,7 +69,7 @@
     const list = D.food.filter(f => f.date === d), sum = k => Math.round(list.reduce((a, x) => a + (+x[k] || 0), 0)), kcal = sum('kcal'), prot = sum('p'), goal = A.kcalGoal(d), pGoal = +S.proteinGoal || 0;
     return `<div class="card"><div class="row between"><h2>Food</h2><span class="hint">${kcal.toLocaleString()} of ${goal.toLocaleString()} kcal</span></div>
       ${A.gauge(goal ? kcal / goal : 0, Math.abs(goal - kcal).toLocaleString(), kcal > goal ? 'calories over' : 'calories left')}
-      <div class="row between" style="margin:16px 0 8px"><span class="hint">Protein</span><span><b>${prot}</b><span class="hint"> of ${pGoal} g</span></span></div><div class="meter"><i style="width:${pGoal ? Math.min(100, prot / pGoal * 100) : 0}%"></i></div>${end}</div>`;
+      <div class="row between" style="margin:16px 0 8px"><span class="hint">Protein</span><span><b>${prot}</b><span class="hint"> of ${pGoal} g</span></span></div><div class="meter"><i style="width:${pGoal ? Math.min(100, prot / pGoal * 100) : 0}%"></i></div>${(() => { const h = D.checkins.find(c => c.date === d), out = h && (h.active || 0) + (h.resting || 0); return out ? `<div class="row between" style="margin-top:12px"><span class="hint">Burned (Apple Health)</span><span><b>${out.toLocaleString()}</b><span class="hint"> kcal, ${kcal - out > 0 ? '+' : ''}${(kcal - out).toLocaleString()} net</span></span></div>` : ''; })()}${end}</div>`;
   }
   function food() {
     const d = foodDate || A.todayStr(), list = D.food.filter(f => f.date === d).sort((a, b) => a.ts - b.ts);

@@ -44,9 +44,17 @@
     unit: 'lb', dist: 'km', rest: 'auto', goalW: 187, goalDate: '2027-05-08', goalBf: 17, cardioGoal: 270, trainDays: 6,
     kcalTrain: 2600, kcalRest: 2350, proteinGoal: 200, age: 20, maxHr: null, restHr: null, heightIn: 74,
     usePlan: false, hotel: false, hotelDumbbells: true, tplOverrides: {}, routines: {}, hiddenRoutines: [], stretchRoutines: {}, lastBackup: null, lastDeload: null, deloadUntil: null,
-    reminders: null, healthAuto: false, healthName: 'Trainlog Health'
+    reminders: null, healthAuto: false, healthName: 'Trainlog Health', stepGoal: 10000,
+    avoid: ['Back squat', 'Romanian deadlift', 'Deadlift']
   };
   const S = { ...DEFAULTS, ...ls.get('settings', {}) };
+  // Swap avoided lifts out of any routines saved on this device.
+  const SUB = { 'back squat': 'Leg press', 'romanian deadlift': 'Hamstring curl', 'deadlift': 'Hip thrust' };
+  ['routines', 'tplOverrides'].forEach(k => Object.keys(S[k] || {}).forEach(n => {
+    const seen = new Set();
+    S[k][n] = S[k][n].map(e => { const r = SUB[e.name.toLowerCase()]; return r && S.avoid.some(a => a.toLowerCase() === e.name.toLowerCase()) ? { name: r, sets: e.sets, lo: 10, hi: 12 } : e; })
+      .filter(e => !seen.has(e.name.toLowerCase()) && seen.add(e.name.toLowerCase()));
+  }));
   const saveSettings = () => ls.set('settings', S);
   const sortAll = () => {
     D.sessions.sort((a, b) => (b.ts || 0) - (a.ts || 0));

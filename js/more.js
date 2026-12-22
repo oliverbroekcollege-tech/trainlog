@@ -42,6 +42,10 @@
       <div class="grid2"><div><label for="sRest">Rest timer</label><select id="sRest">${[['auto', 'Auto'], ['60', '1:00'], ['90', '1:30'], ['120', '2:00'], ['180', '3:00'], ['0', 'Off']].map(([v, l]) => `<option value="${v}" ${String(S.rest) === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>${num('sDays', 'Training days per week', S.trainDays)}</div>
       <p class="hint" style="margin:8px 0">Auto rests 2:30 after compound lifts and 1:30 after isolation.</p>
       ${check('usePlan', 'Show my fixed weekly plan on Today')}${check('hotel', 'Hotel mode: suggest swaps that need no gym')}${check('hotelDumbbells', 'The hotel gym has dumbbells')}
+      <label for="avoidNew">Exercises to avoid</label><p class="hint">Swaps, suggestions and routines skip these and their variations. "Deadlift" also covers sumo, trap bar and stiff-leg.</p>
+      ${(S.avoid || []).length ? `<div class="list gap">${S.avoid.map(a => `<div class="li"><span>${esc(a)}</span><button class="icon" data-unavoid="${esc(a)}" aria-label="Stop avoiding ${esc(a)}">${A.icon('close')}</button></div>`).join('')}</div>` : ''}
+      <div class="row" style="margin:6px 0 10px"><input id="avoidNew" list="avoidNames" placeholder="Add an exercise" style="flex:1"><button class="btn ghost" data-a="avoid">Add</button></div>
+      <datalist id="avoidNames">${(A.lib() || []).filter(x => x.c !== 'stretching').map(x => `<option value="${esc(x.n)}">`).join('')}</datalist>
       ${A.inDeload() ? `<div class="li"><span>Deload week until ${esc(A.fmtDate(S.deloadUntil))}</span><button class="btn ghost sm" data-a="enddeload">End it</button></div>` : '<button class="btn ghost wide" data-a="deload">Start a deload week</button>'}
       <h2>You</h2>
       <div class="grid2">${num('sAge', 'Age', S.age)}${num('sHeight', 'Height (in)', S.heightIn, 0.5)}${num('sMaxHr', 'Max heart rate, if measured', S.maxHr)}${num('sRestHr', 'Resting heart rate', S.restHr)}</div>
@@ -52,7 +56,7 @@
       ${D.travel.length ? `<div class="list gap">${D.travel.map(t => `<div class="li"><span><b>${esc(t.place || 'Travel')}</b><span class="hint">${esc(A.fmtDate(t.from))} to ${esc(A.fmtDate(t.to))}</span></span><button class="icon" data-deltravel="${esc(t.id)}" aria-label="Remove ${esc(t.place || 'travel')}">${A.icon('close')}</button></div>`).join('')}</div>` : ''}
       <p class="hint" style="margin-top:32px">Your data never leaves this phone. <a href="https://github.com/oliverbroekcollege-tech/trainlog/blob/main/docs/research.md" target="_blank" rel="noopener" style="color:inherit">Coach rules and sources</a>. Exercises come from free-exercise-db, public domain.</p>`;
   }
-  const SET_MAP = { sGoalW: ['goalW', v => A.fromU(v)], sGoalBf: ['goalBf'], sCardio: ['cardioGoal'], sKT: ['kcalTrain'], sKR: ['kcalRest'], sProt: ['proteinGoal'], sAge: ['age'], sHeight: ['heightIn'], sMaxHr: ['maxHr'], sRestHr: ['restHr'], sDays: ['trainDays'] };
+  const SET_MAP = { sGoalW: ['goalW', v => A.fromU(v)], sGoalBf: ['goalBf'], sCardio: ['cardioGoal'], sKT: ['kcalTrain'], sKR: ['kcalRest'], sProt: ['proteinGoal'], sAge: ['age'], sHeight: ['heightIn'], sMaxHr: ['maxHr'], sRestHr: ['restHr'], sDays: ['trainDays'], sSteps: ['stepGoal'] };
 
   /* ---------- reminders ---------- */
   function reminders() {
@@ -64,7 +68,26 @@
       <h2>Apple Health</h2>
       <label class="check"><input type="checkbox" data-chk="healthAuto" ${S.healthAuto ? 'checked' : ''}><span>Send weigh-ins and workouts automatically</span></label>
       <details class="more"><summary>Set up the Shortcut first</summary><ol class="hint"><li>Open Shortcuts, tap +, and name it <b>${esc(S.healthName)}</b>.</li><li>Add <b>Get Dictionary from Input</b> (input: Shortcut Input).</li><li>Add <b>If</b> Dictionary → <i>type</i> is <i>weight</i>, then <b>Log Health Sample</b>: Weight, value = Dictionary → <i>lb</i>, unit lb.</li><li>Otherwise, add <b>Log Workout</b>: type from Dictionary → <i>kind</i>, duration = <i>minutes</i> min, and distance = <i>km</i> km. Put 0 if empty, or Shortcuts errors.</li><li>Allow Shortcuts to write Weight and Workouts in Health when asked.</li></ol></details>
-      <button class="btn ghost wide" data-a="healthtest">Test with your latest weight</button>`;
+      <button class="btn ghost wide" data-a="healthtest">Test with your latest weight</button>
+      <h2 style="margin-top:20px">Steps and calories burned into Trainlog</h2>
+      <p class="hint">iPhone doesn't let web apps read Health directly, so a Shortcut copies today's numbers and Trainlog pastes them in with one tap.</p>
+      <details class="more"><summary>Build the Trainlog Daily Shortcut (5 minutes, once)</summary><ol class="hint">
+        <li>Shortcuts app, tap +, name it <b>Trainlog Daily</b>.</li>
+        <li>Add <b>Find Health Samples</b>: Type <i>Steps</i>, Start Date <i>is today</i>. Add <b>Calculate Statistics</b>: <i>Sum</i> of Health Samples.</li>
+        <li>Again for <b>Active Energy</b> (Find Health Samples, is today, then Calculate Statistics Sum).</li>
+        <li>Again for <b>Resting Energy</b>.</li>
+        <li>Add <b>Text</b> and type <code>TRAINLOG-HEALTH date=</code>, insert <i>Current Date</i> (tap it, Custom format <code>yyyy-MM-dd</code>), then <code> steps=</code> + the first Statistics, <code> active=</code> + the second, <code> resting=</code> + the third.</li>
+        <li>Add <b>Copy to Clipboard</b> (the Text). Run it once and tap <i>Allow</i> for Health.</li>
+        <li>Optional last step: <b>Open URLs</b> <code>webapp://oliverbroekcollege-tech.github.io/trainlog/</code> so it jumps back here. If that opens Safari instead, delete the step.</li>
+      </ol></details>
+      <details class="more"><summary>Make it run by itself every evening</summary><ol class="hint">
+        <li>Shortcuts, Automation tab, +, <b>Time of Day</b>, 9:00 PM, Daily.</li>
+        <li>Pick <b>Run Immediately</b> and turn off Notify When Run, then choose <b>Trainlog Daily</b>.</li>
+        <li>Add a calendar reminder above, or just open Trainlog and tap <b>Pull</b> on Today. It reads the clipboard in one tap.</li>
+        <li>Tip: put the Shortcut on your Home Screen or Action button for a two-tap sync any time.</li>
+      </ol></details>
+      <div class="grid2">${num('sSteps', 'Daily step goal', S.stepGoal || 10000, 500)}</div>
+      <button class="btn ghost wide" data-a="pullhealth" style="margin-top:8px">Pull from Health now</button>`;
   }
   function ics() {
     const r = rem(), pad = n => String(n).padStart(2, '0'), d = new Date();
@@ -137,12 +160,15 @@
     if (sg && sg.dataset.seg === 'moreseg') { seg = b.dataset.sv; A.ls.set('moreSeg', seg); render(); return; }
     if (sg && sg.dataset.seg === 'unit') { A.setUnit(b.dataset.sv); return; }
     if (sg && sg.dataset.seg === 'dist') { S.dist = b.dataset.sv; A.saveSettings(); render(); return; }
+    if (b.dataset.unavoid) { S.avoid = (S.avoid || []).filter(a => a !== b.dataset.unavoid); A.saveSettings(); render(); return; }
+    if (b.dataset.a === 'avoid') { const n = $('avoidNew').value.trim(); if (!n) return; S.avoid = [...new Set([...(S.avoid || []), n])]; A.saveSettings(); render(); return; }
     if (b.dataset.deltravel) { await A.remove('travel', b.dataset.deltravel); render(); A.refresh(); return; }
     const a = b.dataset.a;
     if (a === 'addtravel') { const from = $('tFrom').value, to = $('tTo').value || from; if (!from) { A.toast('Pick a start date'); return; } await A.save('travel', { id: 't' + Date.now(), from, to: to < from ? from : to, place: $('tPlace').value.trim() }); A.toast('Travel added'); render(); return; }
     if (a === 'deload') { A.startDeload(); return; }
     if (a === 'enddeload') { S.deloadUntil = null; A.saveSettings(); A.refresh(); return; }
     if (a === 'ics') { if (!S.reminders) { S.reminders = rem(); A.saveSettings(); } const t = ics(); if (!t.includes('VEVENT')) { A.toast('Pick at least one reminder'); return; } A.download('trainlog-reminders.ics', t, 'text/calendar'); return; }
+    if (a === 'pullhealth') { A.pullHealth(); return; }
     if (a === 'healthtest') { const w = D.body.find(x => x.w); if (!w) { A.toast('Log a weigh-in first'); return; } A.sendToHealth({ type: 'weight', date: w.date, lb: w.w }); return; }
     if (a === 'backup') { await backup($('withPhotos') && $('withPhotos').checked); render(); return; }
     if (a === 'csv') { A.shareOrDownload('trainlog-' + A.todayStr() + '.csv', C.toCsv(D.sessions, D.body), 'text/csv'); }

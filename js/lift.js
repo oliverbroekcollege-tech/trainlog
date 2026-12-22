@@ -28,7 +28,9 @@
   let draft = A.ls.get('draft2', null);
   const saveDraft = () => A.ls.set('draft2', draft);
   function startWorkout(name, list) {
-    draft = { active: true, name: name || 'Workout', date: A.todayStr(), notes: '', started: null, routine: list && list.length ? name : null, ex: (list || []).map(e => mkEx({ ...defFor(e.name), ...e })) };
+    list = (list || []).map(e => { if (!K.isAvoided(e.name, S.avoid)) return e; const r = { 'back squat': 'Leg press', 'romanian deadlift': 'Hamstring curl', 'deadlift': 'Hip thrust' }[e.name.toLowerCase()]; return r ? { name: r, sets: e.sets } : null; }).filter(Boolean)
+      .filter((e, i, a) => a.findIndex(x => x.name.toLowerCase() === e.name.toLowerCase()) === i);
+    draft = { active: true, name: name || 'Workout', date: A.todayStr(), notes: '', started: null, routine: list.length ? name : null, ex: list.map(e => mkEx({ ...defFor(e.name), ...e })) };
     saveDraft(); A.setView('lift');
   }
   /** The exercise list to repeat a logged session. */
@@ -123,7 +125,7 @@
     const rec = K.recommend(D.sessions, e, A.U(), { lib, deload }), d = K.describe(e, lib), so = sore();
     const pw = rec.w ? A.W(rec.w) : e.bw ? '0' : '', best = K.bestE1rm(D.sessions, e.name, Date.now());
     const hurt = d.m.filter(m => so[m]), unitLbl = e.time ? 'sec' : 'reps', cur = e.rows.findIndex(r => !r.done);
-    const flags = [hurt.length ? cap(hurt.join(' and ')) + ' marked sore today.' : '', S.hotel && K.needsGym(e, lib, S.hotelDumbbells) ? 'Needs a gym.' : ''].filter(Boolean).join(' ');
+    const flags = [hurt.length ? cap(hurt.join(' and ')) + ' marked sore today.' : '', S.hotel && K.needsGym(e, lib, S.hotelDumbbells) ? 'Needs a gym.' : '', K.isAvoided(e, S.avoid) ? 'On your avoid list. Tap Swap.' : ''].filter(Boolean).join(' ');
     const rows = work(e), done = rows.filter(r => r.done), row = e.rows[cur], n = row && !row.warm ? rows.indexOf(row) : -1;
     const prev = K.historyFor(D.sessions, e.name)[0], was = prev && (prev.sets[Math.max(0, n)] || prev.sets[prev.sets.length - 1]);
     const max = r => (r.done && !r.warm && r.w !== '' && !e.time && K.e1rm(A.fromU(r.w), +r.r, r.rir)) || 0, now = Math.max(0, ...e.rows.map(max));
@@ -176,6 +178,7 @@
     D.sessions.forEach(s => (s.exercises || []).forEach(e => set.add(e.name)));
     routineNames().forEach(r => routineList(r).forEach(e => set.add(e.name)));
     (A.lib() || []).forEach(x => x.c !== 'stretching' && set.add(x.n));
+    [...set].forEach(n => K.isAvoided(n, S.avoid) && set.delete(n));
     return [...set].sort((a, b) => a.localeCompare(b));
   }
   /** Search-or-type picker used to add and to swap. Suggestions show until you type. */
@@ -356,7 +359,7 @@
   function swapSheet(i) {
     const e = draft.ex[i];
     A.loadLib().then(lib => {
-      const alts = K.alternatives(lib, e, { hotel: S.hotel, dumbbells: S.hotelDumbbells, n: 8 });
+      const alts = K.alternatives(lib, e, { hotel: S.hotel, dumbbells: S.hotelDumbbells, n: 8, avoid: S.avoid });
       pickSheet('Swap ' + e.name, alts.length ? 'Same main muscle' + (S.hotel ? ', hotel-friendly equipment' : '') : '', alts.map(x => ({ n: x.n, sub: x.m.map(cap).join(', ') + ', ' + x.e })), n => {
         draft.ex[i] = mkEx({ ...defFor(n), sets: work(e).length }); A.ask(null); changed(); A.toast('Swapped to ' + n);
       });
@@ -365,7 +368,7 @@
   function hotelAll() {
     A.loadLib().then(lib => {
       let n = 0;
-      draft.ex = draft.ex.map(e => { if (!K.needsGym(e, lib, S.hotelDumbbells)) return e; const alt = K.alternatives(lib, e, { hotel: true, dumbbells: S.hotelDumbbells, n: 1 })[0]; if (!alt) return e; n++; return mkEx({ ...defFor(alt.n), sets: e.rows.filter(r => !r.warm).length }); });
+      draft.ex = draft.ex.map(e => { if (!K.needsGym(e, lib, S.hotelDumbbells)) return e; const alt = K.alternatives(lib, e, { hotel: true, dumbbells: S.hotelDumbbells, n: 1, avoid: S.avoid })[0]; if (!alt) return e; n++; return mkEx({ ...defFor(alt.n), sets: e.rows.filter(r => !r.warm).length }); });
       changed(); A.toast(n ? `Swapped ${n} exercise${n > 1 ? 's' : ''}` : 'No hotel swaps found');
     });
   }
@@ -410,7 +413,7 @@
     const res = lib.filter(x => (!m || x.m.includes(m) || x.s.includes(m)) && (!eq || x.e === eq) && (!c || x.c === c) && q.every(w => (x.n + ' ' + x.m.join(' ') + ' ' + x.e).toLowerCase().includes(w)))
       .sort((a, b) => (m ? (b.m.includes(m) - a.m.includes(m)) : 0) || a.n.localeCompare(b.n));
     $('libCount').textContent = res.length + ' match' + (res.length === 1 ? '' : 'es');
-    $('libList').innerHTML = res.slice(0, libShown).map(x => `<details class="lib" data-k="${esc(x.n)}"><summary><span><b>${esc(x.n)}</b><br><span class="hint">${esc([x.m.map(cap).join(', '), x.e].filter(Boolean).join(', '))}</span></span></summary><div class="libd"></div></details>`).join('') + (res.length > libShown ? '<button class="btn ghost wide" data-a="more">Show more</button>' : '');
+    $('libList').innerHTML = res.slice(0, libShown).map(x => `<details class="lib" data-k="${esc(x.n)}"><summary><span><b>${esc(x.n)}</b>${K.isAvoided(x, S.avoid) ? ' <span class="hint">(avoiding)</span>' : ''}<br><span class="hint">${esc([x.m.map(cap).join(', '), x.e].filter(Boolean).join(', '))}</span></span></summary><div class="libd"></div></details>`).join('') + (res.length > libShown ? '<button class="btn ghost wide" data-a="more">Show more</button>' : '');
   }
   const lv = $('v-library');
   lv.addEventListener('input', e => { if (e.target.id === 'libQ') renderLib(); });

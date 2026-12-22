@@ -10,6 +10,8 @@
     'romanian deadlift': [['hamstrings', 'glutes'], ['lower back'], 'barbell', 'compound'],
     'walking lunge': [['quadriceps', 'glutes'], ['hamstrings'], 'dumbbell', 'compound'],
     'leg extension': [['quadriceps'], [], 'machine', 'isolation'],
+    'hip thrust': [['glutes'], ['hamstrings'], 'barbell', 'compound'],
+    'seated calf raise': [['calves'], [], 'machine', 'isolation'],
     'standing calf raise': [['calves'], [], 'machine', 'isolation'],
     'bench press': [['chest'], ['triceps', 'shoulders'], 'barbell', 'compound'],
     'barbell row': [['middle back', 'lats'], ['biceps'], 'barbell', 'compound'],
@@ -171,6 +173,20 @@
   /** Rest between sets in seconds (ACSM: 2–3 min compounds, 1–2 min assistance). */
   const restFor = (ex, lib) => describe(ex, lib).k === 'compound' ? 150 : 90;
 
+  /* ---------- exercises to avoid ---------- */
+  // Some entries cover a whole family of variations, so swaps can't bring them back under another name.
+  const FAMILY = {
+    'back squat': x => /squat/i.test(x.n) && (x.e === 'barbell' || /^(back |barbell |box |front |overhead |zercher )?squat/i.test(x.n)) && !/split|sissy|goblet|leg press|hack/i.test(x.n),
+    'deadlift': x => /deadlift|stiff[- ]?legs?\b|good morning/i.test(x.n),
+    'romanian deadlift': x => /romanian|stiff[- ]?legs?\b|\brdl\b/i.test(x.n)
+  };
+  /** True if an exercise (library entry {n, e} or name) is on the avoid list. */
+  function isAvoided(x, avoid) {
+    if (!avoid || !avoid.length) return false;
+    const o = typeof x === 'string' ? { n: x, e: '' } : x.n ? x : { n: x.name, e: x.eq || '' }, n = o.n.toLowerCase();
+    return avoid.some(a => { const k = String(a).toLowerCase().trim(); return k && (n === k || (FAMILY[k] ? FAMILY[k](o) : n.includes(k))); });
+  }
+
   /* ---------- swaps and hotel mode ---------- */
   const HOTEL = ['body only', 'bands', 'dumbbell', 'kettlebells', 'none'];
   function alternatives(lib, ex, opts = {}) {
@@ -178,8 +194,8 @@
     const d = describe(ex, lib), n = ex.name.toLowerCase();
     if (!d.m.length) return [];
     const allowed = opts.hotel ? (opts.dumbbells ? HOTEL : ['body only', 'bands', 'none']) : null;
-    return lib.filter(x => x.c !== 'stretching' && x.c !== 'cardio' && x.n.toLowerCase() !== n && x.m.some(m => d.m.includes(m)) && (!allowed || allowed.includes(x.e)))
-      .map(x => ({ x, score: (x.m[0] === d.m[0] ? 3 : 1) + (x.k === d.k ? 2 : 0) + (!allowed && x.e === d.eq ? 1 : 0) + (x.l === 'beginner' || x.l === 'intermediate' ? 0.5 : 0) + (x.x ? 0.5 : 0) }))
+    return lib.filter(x => x.c !== 'stretching' && x.c !== 'cardio' && x.n.toLowerCase() !== n && x.m.some(m => d.m.includes(m)) && (!allowed || allowed.includes(x.e)) && !isAvoided(x, opts.avoid))
+      .map(x => ({ x, score: (x.m[0] === d.m[0] ? 3 : 1) + (x.k === d.k ? 2 : 0) + (!allowed && x.e === d.eq ? 1 : 0) + (x.l === 'beginner' || x.l === 'intermediate' ? 0.5 : 0) + (x.x ? 0.5 : 0) + (x.c === 'strength' || x.c === 'powerlifting' ? 1.5 : 0) }))
       .sort((a, b) => b.score - a.score || a.x.n.localeCompare(b.x.n)).slice(0, opts.n || 6).map(a => a.x);
   }
   const needsGym = (ex, lib, dumbbells) => { const e = describe(ex, lib).eq; return !(dumbbells ? HOTEL : ['body only', 'bands', 'none']).includes(e); };
@@ -263,7 +279,7 @@
     const kcal = days ? food.reduce((t, f) => t + (+f.kcal || 0), 0) / days : null, prot = days ? food.reduce((t, f) => t + (+f.p || 0), 0) / days : null;
     const ck = (data.checkins || []).filter(inW), avg = k => { const v = ck.map(c => c[k]).filter(Boolean); return v.length ? v.reduce((p, q) => p + q, 0) / v.length : null; };
     const trainedDays = new Set(S.map(s => s.date)).size;
-    return { from: a, to: b, lifts: lifts.length, sets, tonnage, prs, cardioMin: cardio.reduce((t, c) => t + cardioMin(c), 0), byType, stretchMin: stretch.reduce((t, s) => t + (+s.min || 0), 0), wNow, wPrev, kcal, prot, foodDays: days, energy: avg('energy'), sleep: avg('sleepH'), trainedDays, volume: muscleVolume(data.sessions, ws, we, lib) };
+    return { from: a, to: b, lifts: lifts.length, sets, tonnage, prs, cardioMin: cardio.reduce((t, c) => t + cardioMin(c), 0), byType, stretchMin: stretch.reduce((t, s) => t + (+s.min || 0), 0), wNow, wPrev, kcal, prot, foodDays: days, energy: avg('energy'), sleep: avg('sleepH'), trainedDays, steps: avg('steps'), burned: (() => { const v = ck.filter(c => c.active || c.resting).map(c => (c.active || 0) + (c.resting || 0)); return v.length ? v.reduce((p, q) => p + q, 0) / v.length : null; })(), volume: muscleVolume(data.sessions, ws, we, lib) };
   }
   const cardioMin = c => c.sec ? c.sec / 60 : (+c.min || 0);
 
@@ -297,6 +313,6 @@
     ];
   }
 
-  const Coach = { describe, e1rm, step, historyFor, bestE1rm, bestOf, isStalled, recommend, plates, warmups, restFor, alternatives, needsGym, MAJOR, muscleVolume, volBand, deloadAdvice, tanakaMax, hrZones, zoneOf, navyBf, nextWorkout, weekSummary, cardioMin, badges, BAR, PLATES };
+  const Coach = { isAvoided, describe, e1rm, step, historyFor, bestE1rm, bestOf, isStalled, recommend, plates, warmups, restFor, alternatives, needsGym, MAJOR, muscleVolume, volBand, deloadAdvice, tanakaMax, hrZones, zoneOf, navyBf, nextWorkout, weekSummary, cardioMin, badges, BAR, PLATES };
   if (typeof module !== 'undefined' && module.exports) module.exports = Coach; else root.Coach = Coach;
 })(typeof self !== 'undefined' ? self : this);
