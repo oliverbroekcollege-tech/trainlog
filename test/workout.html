@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en"><meta charset="utf-8"><title>Workout screen test</title>
+<!-- Runs the real app in a frame. Start `npm start`, then open http://localhost:8080/test/workout.html -->
+<pre id="out">Running</pre>
+<script>
+(async () => {
+  const out = [], ok = (name, pass) => out.push((pass ? 'ok   ' : 'FAIL ') + name), show = t => document.getElementById('out').textContent = t;
+  // It starts and discards workouts, so never run it where real data lives.
+  if (!['localhost', '127.0.0.1'].includes(location.hostname)) { show('Run this on localhost only.'); return; }
+  const f = document.createElement('iframe'); f.src = '../index.html'; f.width = 390; f.height = 700; document.body.append(f);
+  await new Promise(r => f.onload = r);
+  const A = f.contentWindow.App, q = s => f.contentDocument.querySelector(s), wait = ms => new Promise(r => setTimeout(r, ms));
+  for (let i = 0; i < 50 && !A.lib(); i++) await wait(100);
+  if (A.liftDraft()) { show('Finish or discard the open workout first.'); return; }
+  const click = s => q(s).click(), title = () => q('#topTitle').textContent, main = () => q('.ex.open .hero .btn');
+  const log = () => { const r = q('.now-set input[data-f=r]'); r.value = '8'; r.dispatchEvent(new f.contentWindow.Event('input', { bubbles: true })); click('[data-a=log]'); };
+  const start = (...names) => { names.forEach(n => A.addExercise(n)); };
+  const discard = () => { click('[data-a=discard]'); click('[data-a=discard]'); };
+  try {
+    start('Leg press', 'Leg extension'); log(); log(); log();
+    ok('stays on the exercise after its planned sets', title() === 'Leg extension');
+    ok('offers the skipped exercise', main().textContent === 'Next: Leg press');
+    ok('focus is on Next, not on the last tick', f.contentDocument.activeElement === main());
+    click('.ex.open .hero [data-a=addset]'); log();
+    ok('an extra set stays too', title() === 'Leg extension' && A.liftDraft().done === 4);
+    click('[data-a=next]'); ok('Next opens the skipped exercise', title() === 'Leg press');
+    log(); log(); log();
+    ok('nothing left: no Next, focus on Add set', !q('[data-a=next]') && main().textContent === 'Add set' && f.contentDocument.activeElement === main());
+    ok('rest runs after the last planned set', !!A.timer());
+    A.stopTimer(); click('.ex.open .hero [data-a=addset]'); log(); ok('rest runs after an extra set', !!A.timer());
+    discard(); ok('discard stops the rest timer', !A.timer());
+
+    start('Leg extension', 'Bench press');
+    const ex = A.liftDraft().ex[1]; ex.rows.unshift({ w: '45', r: '10', rir: '', done: false, warm: true }); A.refresh();
+    ok('warm-up comes first', q('.ex.open .exhead').textContent.startsWith('Warm-up set'));
+    click('.ex.open .tick[data-j="1"]'); ok('starting a working set moves past the warm-up', q('.ex.open .exhead').textContent.startsWith('Set 2 of 4'));
+    log(); log(); log();
+    ok('skipped warm-ups do not hide Next', main().textContent === 'Next: Leg extension');
+    click('.ex.open .hero [data-a=addset]'); ok('added set shows before a skipped warm-up', q('.ex.open .exhead').textContent.startsWith('Set 5 of 5'));
+    discard();
+  } catch (e) { out.push('FAIL ' + e.stack); if (A.liftDraft()) { A.setView('lift'); discard(); } }
+  const bad = out.filter(l => l.startsWith('FAIL')).length;
+  show(out.join('\n') + `\n${bad ? bad + ' failed' : 'All ' + out.length + ' passed'}`);
+})();
+</script></html>

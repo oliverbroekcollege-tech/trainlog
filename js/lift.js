@@ -126,7 +126,7 @@
   function exOpen(e, i, deload, lib) {
     const rec = K.recommend(D.sessions, e, A.U(), { lib, deload }), d = K.describe(e, lib), so = sore();
     const pw = rec.w ? A.W(rec.w) : e.bw ? '0' : '', best = K.bestE1rm(D.sessions, e.name, Date.now());
-    const hurt = d.m.filter(m => so[m]), unitLbl = e.time ? 'sec' : 'reps', cur = e.rows.findIndex(r => !r.done);
+    const hurt = d.m.filter(m => so[m]), unitLbl = e.time ? 'sec' : 'reps', begun = work(e).some(r => r.done), cur = e.rows.findIndex(r => !r.done && !(r.warm && begun)); // warm-ups you skipped stay skipped
     const flags = [hurt.length ? cap(hurt.join(' and ')) + ' marked sore today.' : '', S.hotel && K.needsGym(e, lib, S.hotelDumbbells) ? 'Needs a gym.' : '', K.isAvoided(e, S.avoid) ? 'On your avoid list. Tap Swap.' : ''].filter(Boolean).join(' ');
     const rows = work(e), done = rows.filter(r => r.done), row = e.rows[cur], n = row && !row.warm ? rows.indexOf(row) : -1;
     const prev = K.historyFor(D.sessions, e.name)[0], was = prev && (prev.sets[Math.max(0, n)] || prev.sets[prev.sets.length - 1]);
@@ -260,13 +260,13 @@
       card.querySelectorAll(`input[data-j="${j}"]`).forEach(inp => { if (inp.value === '' && inp.placeholder !== '') row[inp.dataset.f] = inp.placeholder; });
       if (!draft.started) draft.started = Date.now();
       if (!row.warm) {
-        const more = draft.ex.some(x => !isDone(x)), sec = S.rest === 'auto' ? K.restFor(ex, A.lib()) : +S.rest;
-        if (more && sec > 0) A.startTimer(sec, 'Rest'); else A.stopTimer();
+        const sec = S.rest === 'auto' ? K.restFor(ex, A.lib()) : +S.rest;
+        if (sec > 0) A.startTimer(sec, 'Rest'); else A.stopTimer();
         if (!ex.time) askRir(ex, j);
       }
     } else A.ask(null);
     draft.open = i; changed();
-    const t = v.querySelector('.ex.open [data-a=log]') || v.querySelector(`.ex.open .tick[data-j="${j}"]`); if (t) t.focus({ preventScroll: true });
+    v.querySelector('.ex.open .hero .btn').focus({ preventScroll: true });
   }
   function endDraft() { draft = null; saveDraft(); A.stopTimer(); A.ask(null); }
 

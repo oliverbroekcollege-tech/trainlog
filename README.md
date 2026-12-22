@@ -21,4 +21,4 @@ The coach rules and their sources are in [docs/research.md](docs/research.md).
 Open the site in Safari, tap Share, then **Add to Home Screen**. Data stays on the phone (IndexedDB), so use **Settings → Backup** weekly.
 
 ## Develop
-No build step. `npm start` serves it at http://localhost:8080 and `npm test` runs the logic tests (Node 18+). Bump `VERSION` in `sw.js` whenever files change.
+No build step. `npm start` serves it at http://localhost:8080 and `npm test` runs the logic tests (Node 18+). To test the workout screen, run `npm start` and open http://localhost:8080/test/workout.html. Bump `VERSION` in `sw.js` whenever files change.
